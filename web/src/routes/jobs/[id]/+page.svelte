@@ -9,12 +9,13 @@
 	import { api, errorMessage } from '#lib/api.ts';
 	import { formatBytes, formatDateTime, formatDuration, isActive } from '#lib/format.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import type { JobFile, JobView } from '#lib/types.ts';
+	import type { JobFile, JobView, SecretSpec, ToolDetail } from '#lib/types.ts';
 
 	const id = $derived(Number(page.params.id));
 	let job = $state<JobView | null>(null);
 	let files = $state<JobFile[]>([]);
 	let error = $state('');
+	let toolSecrets = $state<SecretSpec[]>([]);
 	let now = $state(Date.now());
 	const tick = setInterval(() => (now = Date.now()), 1000);
 	onDestroy(() => clearInterval(tick));
@@ -23,6 +24,10 @@
 		try {
 			job = await api.get<JobView>(`/jobs/${jobId}`);
 			files = await api.get<JobFile[]>(`/jobs/${jobId}/files`);
+			api
+				.get<ToolDetail>(`/tools/${job.tool}`)
+				.then((d) => (toolSecrets = d.tool.manifest?.secrets ?? []))
+				.catch(() => (toolSecrets = []));
 		} catch (e) {
 			error = errorMessage(e);
 		}
@@ -91,6 +96,23 @@
 			<Play size={14} /> Run again with same params…
 		</a>
 	</div>
+
+	{#if (job.status === 'stopped-resumable' || job.status === 'failed') && toolSecrets.length}
+		<div class="card mb-4 border-amber-900 p-3 text-sm text-amber-200">
+			{job.status === 'stopped-resumable'
+				? 'The site stopped this run (rate limit or login challenge).'
+				: 'If this failed because of a login problem,'}
+			Check that
+			{#each toolSecrets as s, i (s.name)}{i ? ', ' : ''}<a
+					class="link font-mono"
+					href="/secrets#{s.name}"
+				>
+					{s.name}
+				</a>{/each}
+			{toolSecrets.length === 1 ? 'is' : 'are'} still valid, re-export the cookies if needed, then
+			{job.resumable ? 'Resume' : 'Re-run'}.
+		</div>
+	{/if}
 
 	<div class="mb-4 grid gap-4 lg:grid-cols-3">
 		<section class="card p-4 text-sm lg:col-span-2">

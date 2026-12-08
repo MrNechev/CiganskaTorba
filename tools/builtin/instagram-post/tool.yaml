@@ -1,0 +1,50 @@
+schema: 1
+slug: instagram-post
+title: Instagram post
+description: Download single Instagram posts or reels (videos) with yt-dlp.
+help: |
+  Paste one or more post or reel links. Query strings such as ?igsh=... are
+  removed. Files are named "Video by <user> [<shortcode>].mp4", the same as
+  the other Instagram tools, so already downloaded posts are recognised.
+
+  yt-dlp only downloads videos. For photo posts and carousels use
+  "Instagram profile" or the gallery-dl tool.
+category: Instagram
+icon: instagram
+entrypoint: run.sh
+lane: instagram
+secrets:
+  - name: instagram_cookies
+    type: file
+    required: true
+    help: Netscape cookies.txt for instagram.com, exported from a browser where you are logged in. See "Secrets and cookies" in the docs (contrib/push-cookies).
+params:
+  - name: urls
+    type: urls
+    label: Post or reel URLs
+    help: One per line.
+    required: true
+    placeholder: https://www.instagram.com/reel/...
+    pattern: 'instagram\.com/'
+  - name: user_agent
+    type: string
+    label: User-Agent
+    default: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
+    advanced: true
+  - name: extra_args
+    type: args
+    label: Extra yt-dlp arguments
+    advanced: true
+output:
+  required: true
+library:
+  platform: instagram
+  filename_id: '\[(?P<id>[A-Za-z0-9_-]{5,})\](?: \((?P<part>\d+)\))?\.[A-Za-z0-9]+$'
+  url_id: 'instagram\.com/(?:[^/?#]+/)?(?:p|reel|reels|tv)/(?P<id>[A-Za-z0-9_-]+)'
+  part_default: 1
+  archive:
+    gallery-dl: 'instagram{id}_{part}'
+    yt-dlp: 'instagram {id}'
+dedup:
+  default_scope: folder
+  archives: [yt-dlp]

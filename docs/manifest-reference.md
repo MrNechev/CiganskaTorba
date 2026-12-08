@@ -150,7 +150,7 @@ tool that declares the same `name`.
 A job cannot start while a `required` secret is missing. Secret values are
 replaced with `****` in the log.
 
-Secrets are managed from v0.2.0. See [Secrets and cookies](secrets-and-cookies.md).
+See [Secrets and cookies](secrets-and-cookies.md).
 
 ## Output
 

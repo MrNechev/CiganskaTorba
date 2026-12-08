@@ -35,8 +35,9 @@ OIDC, by design.
   `Sec-Fetch-Site` header (Go's `http.CrossOriginProtection`), on top of
   `SameSite=Strict`. Extra origins (reverse proxies) go in `CT_TRUSTED_ORIGINS`.
 - **API tokens** (Settings page) are shown once and stored as SHA-256 hashes.
-  They are only accepted by the endpoints meant for automation (pushing
-  secrets/cookies).
+  They are only accepted by the endpoints meant for automation: creating or
+  replacing a secret (`PUT /api/v1/secrets/{name}`, used by `push-cookies`).
+  A token cannot read secrets, run tools or create other tokens.
 
 ## Secrets
 

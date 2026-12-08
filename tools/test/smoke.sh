@@ -12,8 +12,11 @@ mkdir -p "$tmp/bin"
 for bin in yt-dlp gallery-dl; do
     cat > "$tmp/bin/$bin" <<'FAKE'
 #!/usr/bin/env bash
-# Fake downloader: record argv, one argument per line.
+# Fake downloader: record argv, one argument per line; optionally print
+# $FAKE_STDOUT and exit with $FAKE_EXIT.
 printf '%s\n' "$@" > "$FAKE_ARGS"
+if [ -n "${FAKE_STDOUT:-}" ]; then printf '%s\n' "$FAKE_STDOUT"; fi
+exit "${FAKE_EXIT:-0}"
 FAKE
     chmod +x "$tmp/bin/$bin"
 done
@@ -22,7 +25,8 @@ fails=0
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
 
-# run <tool> <env...> -- <extra args...>: runs the tool, leaves argv in $tmp/args
+# run <tool> <env...> -- <extra args...>: runs the tool, leaves argv in
+# $tmp/args, output in $tmp/stdout and the exit status in $status
 run() {
     local tool=$1; shift
     local envs=()
@@ -33,7 +37,8 @@ run() {
     : > "$tmp/args"
     (cd "$out" && env -i PATH="$tmp/bin:/usr/bin:/bin" HOME="$tmp" FAKE_ARGS="$tmp/args" \
         CT_OUT_DIR="$out" CT_WORK_DIR="$tmp" CT_JOB_ID=1 CT_TOOL="$tool" "${envs[@]}" \
-        "$root/tools/builtin/$tool/run.sh" "$@") > "$tmp/stdout" 2>&1
+        "$root/tools/builtin/$tool/run.sh" "$@") > "$tmp/stdout" 2>&1 && status=0 || status=$?
+    return "$status"
 }
 
 has() { grep -qxF -- "$1" "$tmp/args"; }
@@ -91,6 +96,103 @@ if ! has 'directory=[]' && ! has --simulate && ! has --cookies; then
     pass "gallery-dl: defaults"
 else
     fail "gallery-dl: defaults"; cat "$tmp/args"
+fi
+
+# --- instagram-saved / instagram-profile ------------------------------------------
+igc=CT_SECRET_INSTAGRAM_COOKIES=/dev/null
+run instagram-saved "$igc" CT_PARAM_FILE_DELAY=3-8 CT_PARAM_REQUEST_DELAY=8-15 CT_ARCHIVE_GDL=/tmp/a.sqlite3 -- --verbose
+if has_seq --config-ignore --config && has "$root/tools/builtin/instagram-saved/gallery-dl.json" &&
+   has_seq --cookies /dev/null && has_seq --destination "$tmp/out/instagram-saved" && has_seq --sleep 3-8 &&
+   has_seq --sleep-request 8-15 && has_seq --download-archive /tmp/a.sqlite3 && has --verbose &&
+   has_seq --Print 'after:::ct::file {_path}' && has_seq -- https://www.instagram.com/me/saved/ &&
+   ! has --simulate && ! has --range && ! grep -q '^cursor=' "$tmp/args"; then
+    pass "instagram-saved: config, cookies, delays, archive, saved URL"
+else
+    fail "instagram-saved: args"; cat "$tmp/args"
+fi
+
+run instagram-saved "$igc" CT_PARAM_DRY_RUN=1 CT_PARAM_RANGE=1-5 CT_PARAM_RESUME_CURSOR=QVFEabc123
+if has --simulate && has_seq --range 1-5 && has_seq -o cursor=QVFEabc123 && ! has --download-archive && ! has --sleep &&
+   has --sleep-request; then
+    pass "instagram-saved: dry run (no file delay), range, resume cursor"
+else
+    fail "instagram-saved: dry run/resume"; cat "$tmp/args"
+fi
+
+if ! run instagram-saved && [ "$status" -eq 2 ]; then
+    pass "instagram-saved: refuses to run without cookies"
+else
+    fail "instagram-saved: ran without cookies (status $status)"
+fi
+
+run instagram-saved "$igc" FAKE_EXIT=75 FAKE_STDOUT="Use '-o cursor=QVFExyz' to continue downloading from the current position" || true
+if [ "$status" -eq 75 ] && grep -q '::ct::warn' "$tmp/stdout" && grep -q "cursor=QVFExyz" "$tmp/stdout"; then
+    pass "instagram-saved: rate limit -> exit 75 with cursor in the log"
+else
+    fail "instagram-saved: exit 75 (status $status)"; cat "$tmp/stdout"
+fi
+
+run instagram-saved "$igc" FAKE_EXIT=4 || true
+if [ "$status" -eq 0 ] && grep -q 'could not be downloaded' "$tmp/stdout"; then
+    pass "instagram-saved: failed single files -> warning, exit 0"
+else
+    fail "instagram-saved: exit 4 handling (status $status)"; cat "$tmp/stdout"
+fi
+
+run instagram-saved "$igc" FAKE_EXIT=1 || true
+if [ "$status" -eq 1 ]; then
+    pass "instagram-saved: other errors fail"
+else
+    fail "instagram-saved: exit 1 (status $status)"
+fi
+
+for input in natgeo @natgeo ' https://www.instagram.com/natgeo/?igsh=MWx0 ' instagram.com/natgeo; do
+    run instagram-profile "$igc" CT_PARAM_USER="$input" CT_PARAM_INCLUDE=posts,reels,stories
+    if [ "$status" -eq 0 ] && has_seq -- https://www.instagram.com/natgeo/ && has_seq -o include=posts,reels,stories &&
+       has "$root/tools/builtin/instagram-profile/gallery-dl.json"; then
+        pass "instagram-profile: '$input'"
+    else
+        fail "instagram-profile: '$input' (status $status)"; cat "$tmp/args" "$tmp/stdout"
+    fi
+done
+for bad in 'https://www.instagram.com/p/DQx7abcDEF/' 'not a user!' ''; do
+    if ! run instagram-profile "$igc" CT_PARAM_USER="$bad" && [ "$status" -eq 2 ]; then
+        pass "instagram-profile: rejects '$bad'"
+    else
+        fail "instagram-profile: accepted '$bad' (status $status)"; cat "$tmp/args"
+    fi
+done
+run instagram-profile "$igc" CT_PARAM_USER=natgeo
+if has_seq -o include=posts,reels; then
+    pass "instagram-profile: posts and reels by default"
+else
+    fail "instagram-profile: default include"; cat "$tmp/args"
+fi
+
+# --- instagram-post --------------------------------------------------------------------------
+run instagram-post "$igc" CT_ARCHIVE_YTDLP=/tmp/a.txt \
+    CT_PARAM_URLS=$'https://www.instagram.com/reel/C-x_9AbcDe1/?utm_source=ig_web\n\n https://www.instagram.com/p/DQx7abcDEF/?igsh=MWx0 '
+if has_seq -o '%(title)s [%(id)s].%(ext)s' && has_seq --cookies /dev/null && has_seq --download-archive /tmp/a.txt &&
+   has_seq -- https://www.instagram.com/reel/C-x_9AbcDe1/ && has https://www.instagram.com/p/DQx7abcDEF/ &&
+   has_seq --print 'after_move:::ct::file %(filepath)s' && ! grep -q 'igsh\|utm_source' "$tmp/args"; then
+    pass "instagram-post: yt-dlp default name, query strings stripped"
+else
+    fail "instagram-post: args"; cat "$tmp/args"
+fi
+
+run instagram-post "$igc" CT_PARAM_URLS=https://www.instagram.com/p/DQx7abcDEF/ FAKE_EXIT=1 \
+    FAKE_STDOUT='ERROR: [Instagram] DQx7abcDEF: Requested content is not available, rate-limit reached or login required' || true
+if [ "$status" -eq 75 ]; then
+    pass "instagram-post: rate limit / login -> exit 75"
+else
+    fail "instagram-post: exit 75 (status $status)"; cat "$tmp/stdout"
+fi
+
+run instagram-post "$igc" CT_PARAM_URLS=https://www.instagram.com/p/DQx7abcDEF/ FAKE_EXIT=1 FAKE_STDOUT='ERROR: Unsupported URL' || true
+if [ "$status" -eq 1 ]; then
+    pass "instagram-post: other errors fail"
+else
+    fail "instagram-post: exit 1 (status $status)"
 fi
 
 if [ "$fails" -gt 0 ]; then

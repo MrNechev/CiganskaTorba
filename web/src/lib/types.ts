@@ -188,3 +188,31 @@ export interface JobStatusEvent {
 	finished_at: string | null;
 	resumable: boolean;
 }
+
+export type SecretStatus = 'missing' | 'ok' | 'expiring' | 'expired';
+
+export interface SecretView {
+	name: string;
+	type: 'file' | 'value';
+	size: number;
+	expires_at: string | null;
+	login_cookie?: string;
+	cookie_domains: string[];
+	created_at: string;
+	updated_at: string;
+	updated_via: string;
+	last_used_at: string | null;
+	last_used_job_id: number | null;
+	set: boolean;
+	status: SecretStatus;
+	help?: string;
+	used_by: { slug: string; title: string; required: boolean }[];
+}
+
+export interface ApiToken {
+	id: number;
+	name: string;
+	prefix: string;
+	created_at: string;
+	last_used_at: string | null;
+}

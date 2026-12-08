@@ -46,6 +46,7 @@ Images: `ghcr.io/mrnechev/ciganskatorba` with tags `X.Y.Z`, `X.Y`, `X`, `latest`
 |---|---|
 | [Installation](docs/installation.md) | compose, mounts, permissions, upgrades |
 | [Configuration](docs/configuration.md) | every `CT_*` variable, toolbox updates |
+| [Built-in tools](docs/built-in-tools.md) | Instagram, YouTube and gallery-dl tools, resume |
 | [Writing tools](docs/writing-tools.md) | importing scripts, the script contract |
 | [Manifest reference](docs/manifest-reference.md) | every `tool.yaml` field |
 | [Library & dedup](docs/library-and-dedup.md) | how "already downloaded" works, adopting folders |

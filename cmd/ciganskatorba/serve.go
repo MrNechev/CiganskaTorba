@@ -15,6 +15,7 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/server"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
@@ -69,20 +70,30 @@ func serve(ctx context.Context, stderr io.Writer) error {
 			logger.Warn("invalid tool", "slug", t.Slug, "err", t.Error)
 		}
 	}
+	key, err := secrets.LoadKey(cfg.SecretKey, cfg.SecretKeyPath())
+	if err != nil {
+		return fmt.Errorf("secret key: %w", err)
+	}
+	secretSvc, err := secrets.New(st, key)
+	if err != nil {
+		return err
+	}
+
 	hub := runner.NewHub()
 	run := runner.New(runner.Options{
 		Store: st, Tools: registry, Roots: roots, Hub: hub, Logger: logger,
 		LogsDir: cfg.LogsDir(), WorkRoot: cfg.WorkDir, MaxConcurrent: cfg.MaxConcurrentJobs,
 		BaseEnv: func() []string { return toolEnv(cfg) },
+		Hooks:   []runner.Hook{&secrets.Hook{Secrets: secretSvc, Logger: logger}},
 	})
-	jobSvc := &jobs.Service{Store: st, Tools: registry, Roots: roots, Runner: run, Hub: hub}
+	jobSvc := &jobs.Service{Store: st, Tools: registry, Roots: roots, Runner: run, Hub: hub, Secrets: secretSvc}
 	runnerDone := make(chan struct{})
 	go func() { run.Start(ctx); close(runnerDone) }()
 	defer func() { <-runnerDone }()
 
 	a := api.New(api.Deps{
 		Config: cfg, Logger: logger, Store: st, Auth: authSvc, Roots: roots,
-		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub,
+		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub, Secrets: secretSvc,
 		Version: version, Commit: commit,
 	})
 

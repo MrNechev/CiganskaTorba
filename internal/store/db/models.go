@@ -59,6 +59,21 @@ type LoginAttempt struct {
 	At int64  `json:"at"`
 }
 
+type Secret struct {
+	Name          string `json:"name"`
+	Type          string `json:"type"`
+	Ciphertext    []byte `json:"ciphertext"`
+	Size          int64  `json:"size"`
+	ExpiresAt     *int64 `json:"expires_at"`
+	LoginCookie   string `json:"login_cookie"`
+	CookieDomains string `json:"cookie_domains"`
+	CreatedAt     int64  `json:"created_at"`
+	UpdatedAt     int64  `json:"updated_at"`
+	UpdatedVia    string `json:"updated_via"`
+	LastUsedAt    *int64 `json:"last_used_at"`
+	LastUsedJobID *int64 `json:"last_used_job_id"`
+}
+
 type Session struct {
 	ID         string `json:"id"`
 	CreatedAt  int64  `json:"created_at"`
