@@ -33,10 +33,10 @@ downloaded**, including files you copied onto the server before the app existed.
 ## Quick start
 
 ```sh
-mkdir ciganskatorba && cd ciganskatorba
+mkdir -p ciganskatorba/config && cd ciganskatorba
 curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/MrNechev/CiganskaTorba/main/deploy/docker-compose.example.yml
 curl -fsSLo .env https://raw.githubusercontent.com/MrNechev/CiganskaTorba/main/deploy/.env.example
-# edit .env (password!) and the /data mounts in docker-compose.yml
+# edit .env (password, PUID/PGID, TZ) and the /data mounts in docker-compose.yml
 docker compose up -d
 ```
 

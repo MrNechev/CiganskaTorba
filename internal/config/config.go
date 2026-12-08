@@ -54,6 +54,7 @@ func Load() (*Config, error) { return Parse(os.Getenv) }
 // Parse reads the configuration using getenv.
 func Parse(getenv Getenv) (*Config, error) {
 	var errs []error
+	errs = append(errs, commentValues(getenv)...)
 	get := func(key, def string) string {
 		if v := strings.TrimSpace(getenv(key)); v != "" {
 			return v
@@ -178,6 +179,29 @@ func (c *Config) HomeDir() string { return filepath.Join(c.ConfigDir, "home") }
 func IsSupportedHash(h string) bool {
 	return strings.HasPrefix(h, "$argon2id$") ||
 		strings.HasPrefix(h, "$2a$") || strings.HasPrefix(h, "$2b$") || strings.HasPrefix(h, "$2y$")
+}
+
+// commentKeys are the variables checked by commentValues. CT_PASSWORD is not
+// among them: a real password may start with "# ".
+var commentKeys = []string{
+	"CT_USERNAME", "CT_SECRET_KEY", "CT_TRUSTED_ORIGINS", "CT_COOKIE_SECURE", "CT_PORT",
+	"CT_LISTEN_HOST", "CT_LOG_LEVEL", "CT_MAX_CONCURRENT_JOBS", "CT_SCAN_INTERVAL",
+	"CT_SESSION_TTL", "CT_CONFIG_DIR", "CT_DATA_DIR", "CT_WORK_DIR",
+}
+
+// commentValues rejects values that are really comments. Docker reads
+// "CT_SECRET_KEY=   # text" in an env file as the value "# text", and a
+// secret key taken from a comment in a public example file would be no
+// secret at all.
+func commentValues(getenv Getenv) []error {
+	var errs []error
+	for _, k := range commentKeys {
+		v := strings.TrimSpace(getenv(k))
+		if len(v) >= 2 && v[0] == '#' && (v[1] == ' ' || v[1] == '\t') {
+			errs = append(errs, fmt.Errorf("%s: the value %q looks like a comment; in an env file, put comments on their own line", k, v))
+		}
+	}
+	return errs
 }
 
 // ParseDuration is time.ParseDuration plus a "d" (day) unit, e.g. "7d" or "1d12h".

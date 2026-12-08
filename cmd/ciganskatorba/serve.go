@@ -2,8 +2,10 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"log/slog"
 	"os"
 	"strings"
@@ -37,6 +39,12 @@ func serve(ctx context.Context, stderr io.Writer) error {
 
 	for _, d := range []string{cfg.ConfigDir, cfg.UserToolsDir(), cfg.LogsDir(), cfg.HomeDir(), cfg.WorkDir} {
 		if err := os.MkdirAll(d, 0o750); err != nil {
+			if errors.Is(err, fs.ErrPermission) {
+				return fmt.Errorf("create %s: %w\n"+
+					"The app runs as uid %d, gid %d and cannot write there. Make the folder mounted at %s "+
+					"writable by that user on the host, e.g. sudo chown -R %d:%d ./config",
+					d, err, os.Getuid(), os.Getgid(), cfg.ConfigDir, os.Getuid(), os.Getgid())
+			}
 			return fmt.Errorf("create %s: %w", d, err)
 		}
 	}
