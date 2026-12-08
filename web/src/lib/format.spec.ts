@@ -1,0 +1,19 @@
+import { describe, expect, it } from 'vitest';
+import { formatBytes, formatDuration } from './format';
+
+describe('formatBytes', () => {
+	it('formats sizes', () => {
+		expect(formatBytes(0)).toBe('0 B');
+		expect(formatBytes(1536)).toBe('1.5 KB');
+		expect(formatBytes(5 * 1024 * 1024)).toBe('5.0 MB');
+		expect(formatBytes(-1)).toBe('—');
+	});
+});
+
+describe('formatDuration', () => {
+	it('formats durations', () => {
+		expect(formatDuration(5000)).toBe('5s');
+		expect(formatDuration(65000)).toBe('1m 5s');
+		expect(formatDuration(3723000)).toBe('1h 2m 3s');
+	});
+});

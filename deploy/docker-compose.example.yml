@@ -1,0 +1,21 @@
+# Copy to docker-compose.yml next to a .env (see .env.example) and adjust the
+# /data mounts. Every directory mounted under /data becomes a "root" in the
+# folder picker. Never expose this service to the public internet: it runs
+# scripts on your server by design (see docs/security.md).
+services:
+  ciganskatorba:
+    image: ghcr.io/mrnechev/ciganskatorba:0.0.0  # x-release-please-version (pin a major like :1 once 1.0 is out)
+    container_name: ciganskatorba
+    restart: unless-stopped
+    user: "${PUID:-1000}:${PGID:-1000}"            # files are created as this user
+    env_file: .env
+    ports:
+      - "8080:8080"                                 # bind to a LAN/Tailscale IP if desired, e.g. "192.168.0.10:8080:8080"
+    volumes:
+      - ./config:/config
+      # Every mount under /data is a root. Add as many as you like.
+      - /path/to/your/array:/data/array
+      - /path/to/other/disk:/data/disk2
+      # Read-only roots are fine; the UI marks them and won't offer them as output.
+      # - /path/to/archive:/data/archive:ro
+      # SELinux hosts (Fedora etc.): append :z to each mount
