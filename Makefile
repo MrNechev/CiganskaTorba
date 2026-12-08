@@ -3,7 +3,7 @@ COMMIT  ?= $(shell git rev-parse --short HEAD 2>/dev/null)
 LDFLAGS := -s -w -X main.version=$(VERSION) -X main.commit=$(COMMIT)
 GOLANGCI ?= golangci-lint
 
-.PHONY: all build web go test test-go test-web lint fmt dev dev-env docker validate-tools smoke clean
+.PHONY: all build web go test test-go test-web lint fmt dev dev-env docker validate-tools smoke sqlc clean
 
 all: build
 
@@ -54,6 +54,9 @@ dev: dev-env
 	else \
 		$(DEV_ENV) go run ./cmd/ciganskatorba serve; \
 	fi
+
+sqlc:
+	docker run --rm --user "$(shell id -u):$(shell id -g)" -v "$(CURDIR):/src:z" -w /src sqlc/sqlc:1.31.1 generate
 
 docker:
 	docker build -t ciganskatorba:dev --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .

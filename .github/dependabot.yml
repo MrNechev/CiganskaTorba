@@ -12,6 +12,10 @@ updates:
     commit-message: { prefix: "chore(deps)" }
     groups:
       web: { patterns: ["*"] }
+    ignore:
+      # svelte-check does not support the native TypeScript 7 compiler yet.
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
