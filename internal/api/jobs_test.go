@@ -16,8 +16,11 @@ import (
 
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/library"
+	"github.com/MrNechev/CiganskaTorba/internal/notify"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/scheduler"
 	"github.com/MrNechev/CiganskaTorba/internal/secrets"
+	"github.com/MrNechev/CiganskaTorba/internal/toolbox"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
 
@@ -28,6 +31,8 @@ func newJobEnv(t *testing.T) *testEnv {
 	var run *runner.Runner
 	var hub *runner.Hub
 	var svc *jobs.Service
+	var sched *scheduler.Service
+	var notifier *notify.Notifier
 	e := newTestEnv(t, func(a *API) {
 		userDir := filepath.Join(a.Config.ConfigDir, "tools")
 		var err error
@@ -49,16 +54,24 @@ func newJobEnv(t *testing.T) *testEnv {
 			Hooks: []runner.Hook{&secrets.Hook{Secrets: sec}, &library.Hook{Library: lib}},
 		})
 		svc = &jobs.Service{Store: a.Store, Tools: reg, Roots: a.Roots, Runner: run, Hub: hub, Secrets: sec}
+		sched = scheduler.New(a.Store, svc, reg, a.Logger)
+		notifier = &notify.Notifier{Store: a.Store, Jobs: svc, Hub: hub, Logger: a.Logger}
 		a.Tools, a.Jobs, a.Runner, a.Hub, a.Secrets, a.Library = reg, svc, run, hub, sec, lib
+		a.Scheduler, a.Notifier = sched, notifier
+		a.Toolbox = &toolbox.Toolbox{Dir: filepath.Join(a.Config.ConfigDir, "toolbox-overlay")}
 		a.toolRoutes()
 		a.jobRoutes()
 		a.secretRoutes()
 		a.libraryRoutes()
+		a.scheduleRoutes()
+		a.systemRoutes()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan struct{})
-	go func() { run.Start(ctx); close(done) }()
-	t.Cleanup(func() { cancel(); <-done })
+	done := make(chan struct{}, 3)
+	go func() { run.Start(ctx); done <- struct{}{} }()
+	go func() { _ = sched.Run(ctx); done <- struct{}{} }()
+	go func() { notifier.Run(ctx); done <- struct{}{} }()
+	t.Cleanup(func() { cancel(); <-done; <-done; <-done })
 	return e
 }
 

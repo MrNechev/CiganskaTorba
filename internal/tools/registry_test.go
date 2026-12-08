@@ -1,6 +1,8 @@
 package tools
 
 import (
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -123,5 +125,57 @@ func TestSlugify(t *testing.T) {
 		if got := Slugify(in); got != want {
 			t.Errorf("Slugify(%q) = %q want %q", in, got, want)
 		}
+	}
+}
+
+func TestFork(t *testing.T) {
+	user := t.TempDir()
+	reg, err := NewRegistry("../../tools/builtin", user)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ft, err := reg.Fork("instagram-saved", ForkRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ft.Slug != "instagram-saved-custom" || ft.Builtin || !ft.Valid() || ft.Manifest.Title != "Instagram saved (custom)" {
+		t.Fatalf("fork: %+v %s", ft, ft.Error)
+	}
+	// Helper files and the executable bit are copied; comments survive.
+	for _, f := range []string{"run.sh", "gallery-dl.json", ManifestFile} {
+		if _, err := os.Stat(filepath.Join(user, ft.Slug, f)); err != nil {
+			t.Errorf("%s not copied: %v", f, err)
+		}
+	}
+	if st, _ := os.Stat(filepath.Join(user, ft.Slug, "run.sh")); st == nil || st.Mode()&0o100 == 0 {
+		t.Errorf("run.sh not executable: %v", st)
+	}
+	orig, _ := os.ReadFile("../../tools/builtin/instagram-saved/" + ManifestFile)
+	forked, _ := os.ReadFile(filepath.Join(user, ft.Slug, ManifestFile))
+	if strings.Count(string(orig), "#") != strings.Count(string(forked), "#") {
+		t.Errorf("comments lost:\n%s", forked)
+	}
+	// Library rules and lane carry over, so dedup and rate limits are shared.
+	if ft.Manifest.LaneName() != "instagram" || ft.Manifest.LibraryRules().Platform() != "instagram" {
+		t.Errorf("lane/library: %q", ft.Manifest.LaneName())
+	}
+
+	// Forking again picks a free slug; an explicit taken slug is refused.
+	if ft2, err := reg.Fork("instagram-saved", ForkRequest{}); err != nil || ft2.Slug != "instagram-saved-custom-2" {
+		t.Errorf("second fork: %v %v", ft2, err)
+	}
+	if _, err := reg.Fork("instagram-saved", ForkRequest{Slug: "instagram-saved-custom"}); err == nil {
+		t.Error("taken slug accepted")
+	}
+	if ft3, err := reg.Fork("youtube-video", ForkRequest{Title: "My YT"}); err != nil || ft3.Slug != "my-yt" || ft3.Manifest.Title != "My YT" {
+		t.Errorf("titled fork: %v %v", ft3, err)
+	}
+	if _, err := reg.Fork("nope", ForkRequest{}); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("missing tool: %v", err)
+	}
+	// The fork is a user tool: its manifest can be saved.
+	data, _ := os.ReadFile(filepath.Join(user, ft.Slug, ManifestFile))
+	if _, err := reg.SaveManifest(ft.Slug, []byte(strings.Replace(string(data), "Instagram saved (custom)", "Mine", 1))); err != nil {
+		t.Errorf("save forked manifest: %v", err)
 	}
 }

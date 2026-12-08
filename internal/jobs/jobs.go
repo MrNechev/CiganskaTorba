@@ -75,17 +75,61 @@ func (s *Service) Create(ctx context.Context, req CreateRequest) (db.Job, error)
 }
 
 // CreateScheduled queues a job for a schedule.
-func (s *Service) CreateScheduled(ctx context.Context, req CreateRequest) (db.Job, error) {
-	return s.create(ctx, req, "schedule", nil)
+func (s *Service) CreateScheduled(ctx context.Context, req CreateRequest, scheduleID int64) (db.Job, error) {
+	j, err := s.create(ctx, req, "schedule", nil)
+	if err != nil {
+		return j, err
+	}
+	j.ScheduleID = &scheduleID
+	return j, s.Store.SetJobSchedule(ctx, db.SetJobScheduleParams{ScheduleID: &scheduleID, ID: j.ID})
+}
+
+// Validate checks a run request without queueing it (used for schedules).
+func (s *Service) Validate(ctx context.Context, req CreateRequest) error {
+	_, err := s.prepare(ctx, req)
+	return err
+}
+
+// preparedJob is a validated run request.
+type preparedJob struct {
+	tool                              *tools.Tool
+	values                            tools.Values
+	outRoot, outBase, outRel, outPath string
+	scope                             string
 }
 
 func (s *Service) create(ctx context.Context, req CreateRequest, trigger string, parent *int64) (db.Job, error) {
+	p, err := s.prepare(ctx, req)
+	if err != nil {
+		return db.Job{}, err
+	}
+	t := p.tool
+	paramsJSON, err := json.Marshal(storedValues(p.values))
+	if err != nil {
+		return db.Job{}, err
+	}
+	optsJSON, _ := json.Marshal(req.Options)
+	j, err := s.Store.CreateJob(ctx, db.CreateJobParams{
+		ToolSlug: t.Slug, ToolVersionHash: t.Hash, ParamsJson: string(paramsJSON),
+		OutRoot: p.outRoot, OutBaseRel: p.outBase, OutRel: p.outRel, OutPath: p.outPath,
+		CreatedAt: store.Now(), ParentJobID: parent, Trigger: trigger,
+		DedupScope: p.scope, OptionsJson: string(optsJSON),
+	})
+	if err != nil {
+		return db.Job{}, err
+	}
+	s.Hub.Publish(runner.Event{Type: "status", JobID: j.ID, Data: runner.StatusView(j)})
+	s.Runner.Wake()
+	return j, nil
+}
+
+func (s *Service) prepare(ctx context.Context, req CreateRequest) (*preparedJob, error) {
 	t, ok := s.Tools.Get(req.Tool)
 	if !ok {
-		return db.Job{}, ErrToolNotFound
+		return nil, ErrToolNotFound
 	}
 	if !t.Valid() {
-		return db.Job{}, &ToolError{Msg: "tool is invalid: " + t.Error}
+		return nil, &ToolError{Msg: "tool is invalid: " + t.Error}
 	}
 	m := t.Manifest
 	if req.Params == nil {
@@ -97,7 +141,7 @@ func (s *Service) create(ctx context.Context, req CreateRequest, trigger string,
 	if errors.As(err, &ve) {
 		fe = ve
 	} else if err != nil {
-		return db.Job{}, err
+		return nil, err
 	}
 
 	for name, v := range values {
@@ -176,7 +220,7 @@ func (s *Service) create(ctx context.Context, req CreateRequest, trigger string,
 			}
 			ok, err := s.Secrets.Exists(ctx, sec.Name)
 			if err != nil {
-				return db.Job{}, err
+				return nil, err
 			}
 			if !ok {
 				fe["_secret_"+sec.Name] = fmt.Sprintf("secret %q is required; add it on the Secrets page", sec.Name)
@@ -184,26 +228,11 @@ func (s *Service) create(ctx context.Context, req CreateRequest, trigger string,
 		}
 	}
 	if len(fe) > 0 {
-		return db.Job{}, fe
+		return nil, fe
 	}
-
-	paramsJSON, err := json.Marshal(storedValues(values))
-	if err != nil {
-		return db.Job{}, err
-	}
-	optsJSON, _ := json.Marshal(req.Options)
-	j, err := s.Store.CreateJob(ctx, db.CreateJobParams{
-		ToolSlug: t.Slug, ToolVersionHash: t.Hash, ParamsJson: string(paramsJSON),
-		OutRoot: outRoot, OutBaseRel: outBase, OutRel: outRel, OutPath: outPath,
-		CreatedAt: store.Now(), ParentJobID: parent, Trigger: trigger,
-		DedupScope: scope, OptionsJson: string(optsJSON),
-	})
-	if err != nil {
-		return db.Job{}, err
-	}
-	s.Hub.Publish(runner.Event{Type: "status", JobID: j.ID, Data: runner.StatusView(j)})
-	s.Runner.Wake()
-	return j, nil
+	return &preparedJob{
+		tool: t, values: values, outRoot: outRoot, outBase: outBase, outRel: outRel, outPath: outPath, scope: scope,
+	}, nil
 }
 
 // storedValues drops resolved paths from folder values: they are re-resolved
@@ -277,6 +306,7 @@ type View struct {
 	Out         *OutView        `json:"out"`
 	Trigger     string          `json:"trigger"`
 	ParentJobID *int64          `json:"parent_job_id"`
+	ScheduleID  *int64          `json:"schedule_id"`
 	DedupScope  string          `json:"dedup_scope"`
 	Options     Options         `json:"options"`
 	Progress    runner.Progress `json:"progress"`
@@ -308,7 +338,7 @@ func (s *Service) ToView(ctx context.Context, j db.Job) View {
 		ID: j.ID, Tool: j.ToolSlug, ToolTitle: j.ToolSlug, ToolVersion: j.ToolVersionHash, Status: j.Status,
 		ExitCode: j.ExitCode, Error: j.Error, CreatedAt: time.UnixMilli(j.CreatedAt),
 		StartedAt: msPtr(j.StartedAt), FinishedAt: msPtr(j.FinishedAt), Trigger: j.Trigger,
-		ParentJobID: j.ParentJobID, DedupScope: j.DedupScope, ResumeToken: j.ResumeToken,
+		ParentJobID: j.ParentJobID, ScheduleID: j.ScheduleID, DedupScope: j.DedupScope, ResumeToken: j.ResumeToken,
 		Progress: runner.Progress{Done: j.ProgressDone, Total: j.ProgressTotal, Label: j.ProgressLabel},
 	}
 	_ = json.Unmarshal([]byte(j.ParamsJson), &v.Params)
@@ -418,7 +448,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (ListResult, error) {
 	}
 	q := `SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code,
 		error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, trigger, dedup_scope,
-		options_json, progress_done, progress_total, progress_label FROM jobs j ` + cond + ` ORDER BY j.id DESC LIMIT ? OFFSET ?`
+		options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs j ` + cond + ` ORDER BY j.id DESC LIMIT ? OFFSET ?`
 	rows, err := s.Store.DB.QueryContext(ctx, q, append(args, f.PerPage, (f.Page-1)*f.PerPage)...)
 	if err != nil {
 		return ListResult{}, err
@@ -429,7 +459,7 @@ func (s *Service) List(ctx context.Context, f ListFilter) (ListResult, error) {
 		if err := rows.Scan(&j.ID, &j.ToolSlug, &j.ToolVersionHash, &j.ParamsJson, &j.OutRoot, &j.OutBaseRel, &j.OutRel,
 			&j.OutPath, &j.Status, &j.ExitCode, &j.Error, &j.CreatedAt, &j.StartedAt, &j.FinishedAt, &j.LogPath,
 			&j.ResumeToken, &j.ParentJobID, &j.Trigger, &j.DedupScope, &j.OptionsJson, &j.ProgressDone,
-			&j.ProgressTotal, &j.ProgressLabel); err != nil {
+			&j.ProgressTotal, &j.ProgressLabel, &j.ScheduleID); err != nil {
 			_ = rows.Close()
 			return ListResult{}, err
 		}

@@ -10,7 +10,7 @@ import (
 )
 
 const activeJobs = `-- name: ActiveJobs :many
-SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label FROM jobs WHERE status IN ('queued', 'running') ORDER BY id
+SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs WHERE status IN ('queued', 'running') ORDER BY id
 `
 
 func (q *Queries) ActiveJobs(ctx context.Context) ([]Job, error) {
@@ -46,6 +46,7 @@ func (q *Queries) ActiveJobs(ctx context.Context) ([]Job, error) {
 			&i.ProgressDone,
 			&i.ProgressTotal,
 			&i.ProgressLabel,
+			&i.ScheduleID,
 		); err != nil {
 			return nil, err
 		}
@@ -115,7 +116,7 @@ const createJob = `-- name: CreateJob :one
 INSERT INTO jobs (tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status,
                   created_at, parent_job_id, trigger, dedup_scope, options_json)
 VALUES (?, ?, ?, ?, ?, ?, ?, 'queued', ?, ?, ?, ?, ?)
-RETURNING id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label
+RETURNING id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id
 `
 
 type CreateJobParams struct {
@@ -173,6 +174,7 @@ func (q *Queries) CreateJob(ctx context.Context, arg CreateJobParams) (Job, erro
 		&i.ProgressDone,
 		&i.ProgressTotal,
 		&i.ProgressLabel,
+		&i.ScheduleID,
 	)
 	return i, err
 }
@@ -233,7 +235,7 @@ func (q *Queries) FinishJob(ctx context.Context, arg FinishJobParams) error {
 }
 
 const getJob = `-- name: GetJob :one
-SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label FROM jobs WHERE id = ?
+SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs WHERE id = ?
 `
 
 func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
@@ -263,12 +265,13 @@ func (q *Queries) GetJob(ctx context.Context, id int64) (Job, error) {
 		&i.ProgressDone,
 		&i.ProgressTotal,
 		&i.ProgressLabel,
+		&i.ScheduleID,
 	)
 	return i, err
 }
 
 const lastJobForTool = `-- name: LastJobForTool :one
-SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label FROM jobs WHERE tool_slug = ? ORDER BY id DESC LIMIT 1
+SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs WHERE tool_slug = ? ORDER BY id DESC LIMIT 1
 `
 
 func (q *Queries) LastJobForTool(ctx context.Context, toolSlug string) (Job, error) {
@@ -298,6 +301,7 @@ func (q *Queries) LastJobForTool(ctx context.Context, toolSlug string) (Job, err
 		&i.ProgressDone,
 		&i.ProgressTotal,
 		&i.ProgressLabel,
+		&i.ScheduleID,
 	)
 	return i, err
 }
@@ -335,7 +339,7 @@ func (q *Queries) ListJobFiles(ctx context.Context, jobID int64) ([]JobFile, err
 }
 
 const listJobsByStatus = `-- name: ListJobsByStatus :many
-SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label FROM jobs WHERE status = ? ORDER BY id
+SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs WHERE status = ? ORDER BY id
 `
 
 func (q *Queries) ListJobsByStatus(ctx context.Context, status string) ([]Job, error) {
@@ -371,6 +375,7 @@ func (q *Queries) ListJobsByStatus(ctx context.Context, status string) ([]Job, e
 			&i.ProgressDone,
 			&i.ProgressTotal,
 			&i.ProgressLabel,
+			&i.ScheduleID,
 		); err != nil {
 			return nil, err
 		}
@@ -386,7 +391,7 @@ func (q *Queries) ListJobsByStatus(ctx context.Context, status string) ([]Job, e
 }
 
 const recentJobs = `-- name: RecentJobs :many
-SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label FROM jobs ORDER BY id DESC LIMIT ?
+SELECT id, tool_slug, tool_version_hash, params_json, out_root, out_base_rel, out_rel, out_path, status, exit_code, error, created_at, started_at, finished_at, log_path, resume_token, parent_job_id, "trigger", dedup_scope, options_json, progress_done, progress_total, progress_label, schedule_id FROM jobs ORDER BY id DESC LIMIT ?
 `
 
 func (q *Queries) RecentJobs(ctx context.Context, limit int64) ([]Job, error) {
@@ -422,6 +427,7 @@ func (q *Queries) RecentJobs(ctx context.Context, limit int64) ([]Job, error) {
 			&i.ProgressDone,
 			&i.ProgressTotal,
 			&i.ProgressLabel,
+			&i.ScheduleID,
 		); err != nil {
 			return nil, err
 		}

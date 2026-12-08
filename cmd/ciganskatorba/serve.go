@@ -15,10 +15,13 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/library"
+	"github.com/MrNechev/CiganskaTorba/internal/notify"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/scheduler"
 	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/server"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
+	"github.com/MrNechev/CiganskaTorba/internal/toolbox"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
 	"github.com/MrNechev/CiganskaTorba/web"
 )
@@ -83,14 +86,27 @@ func serve(ctx context.Context, stderr io.Writer) error {
 	lib := library.New(st, roots, registry, logger)
 	go lib.Run(ctx, cfg.ScanInterval)
 
+	tb := &toolbox.Toolbox{Dir: cfg.ToolboxOverlayDir()}
+	if tb.Active() {
+		logger.Info("toolbox overlay in use", "dir", tb.Dir)
+	}
+
 	hub := runner.NewHub()
 	run := runner.New(runner.Options{
 		Store: st, Tools: registry, Roots: roots, Hub: hub, Logger: logger,
 		LogsDir: cfg.LogsDir(), WorkRoot: cfg.WorkDir, MaxConcurrent: cfg.MaxConcurrentJobs,
-		BaseEnv: func() []string { return toolEnv(cfg) },
+		BaseEnv: func() []string { return toolEnv(cfg, tb) },
 		Hooks:   []runner.Hook{&secrets.Hook{Secrets: secretSvc, Logger: logger}, &library.Hook{Library: lib}},
 	})
 	jobSvc := &jobs.Service{Store: st, Tools: registry, Roots: roots, Runner: run, Hub: hub, Secrets: secretSvc}
+	sched := scheduler.New(st, jobSvc, registry, logger)
+	go func() {
+		if err := sched.Run(ctx); err != nil {
+			logger.Error("scheduler stopped", "err", err)
+		}
+	}()
+	notifier := &notify.Notifier{Store: st, Jobs: jobSvc, Hub: hub, Logger: logger}
+	go notifier.Run(ctx)
 	runnerDone := make(chan struct{})
 	go func() { run.Start(ctx); close(runnerDone) }()
 	defer func() { <-runnerDone }()
@@ -98,6 +114,7 @@ func serve(ctx context.Context, stderr io.Writer) error {
 	a := api.New(api.Deps{
 		Config: cfg, Logger: logger, Store: st, Auth: authSvc, Roots: roots,
 		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub, Secrets: secretSvc, Library: lib,
+		Scheduler: sched, Toolbox: tb, Notifier: notifier,
 		Version: version, Commit: commit,
 	})
 
@@ -128,7 +145,7 @@ func every(ctx context.Context, d time.Duration, fn func()) {
 
 // toolEnv is the base environment of tool processes: the container
 // environment without CT_* variables, with HOME pointing into /config.
-func toolEnv(cfg *config.Config) []string {
+func toolEnv(cfg *config.Config, tb *toolbox.Toolbox) []string {
 	env := runner.DefaultBaseEnv()
 	out := env[:0]
 	for _, kv := range env {
@@ -136,5 +153,7 @@ func toolEnv(cfg *config.Config) []string {
 			out = append(out, kv)
 		}
 	}
-	return append(out, "HOME="+cfg.HomeDir(), "LANG=C.UTF-8")
+	out = append(out, "HOME="+cfg.HomeDir(), "LANG=C.UTF-8", "CT_TOOLBOX_OVERLAY="+tb.Dir)
+	// Downloaders upgraded in-app come first (later entries win in the runner).
+	return append(out, tb.Env(out)...)
 }
