@@ -25,6 +25,10 @@ test-web:
 
 smoke:
 	tools/test/smoke.sh
+	python3 -m unittest discover -s tools/test -p 'test_push_cookies.py'
+	@if python3 -c 'import gallery_dl' 2>/dev/null; then \
+		python3 -m unittest discover -s tools/test -p 'test_gallery_dl*.py'; \
+	else echo "skipping gallery-dl config tests (pip install gallery-dl)"; fi
 
 lint:
 	@test -z "$$(gofmt -l $$(git ls-files '*.go'))" || (gofmt -l $$(git ls-files '*.go'); exit 1)

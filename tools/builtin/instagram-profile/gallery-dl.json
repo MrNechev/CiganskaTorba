@@ -1,0 +1,17 @@
+{
+    "extractor": {
+        "cookies-update": false,
+        "retries": 2,
+        "instagram": {
+            "directory": [],
+            "filename": "\fF {'Video' if video_url else 'Photo'} by {username} [{post_shortcode}]{' (' + str(n) + ')' if (n := locals().get('num') or 1) > 1 else ''}.{extension}",
+            "archive-format": "{post_shortcode}_{num|'1'}"
+        },
+        "actions": [
+            ["WARNING:^'429 ", ["status |= 1", "exit 75"]],
+            ["WARNING:(?i)\\bchallenge\\b", ["status |= 1", "exit 75"]],
+            ["ERROR:(?i)\\b429\\b|too many requests|rate.?limit|please wait a few minutes|redirect to (login|challenge) page|checkpoint|challenge_required|login_required|login required|AuthRequired|AuthorizationError|401 Unauthorized", ["status |= 1", "exit 75"]],
+            ["ERROR:^(?!Failed to download )", ["status |= 1", "exit 1"]]
+        ]
+    }
+}

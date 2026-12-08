@@ -65,6 +65,13 @@ jobs:
       - name: Smoke tests (fake downloaders on PATH)
         run: |
           if [ -x tools/test/smoke.sh ]; then tools/test/smoke.sh; fi
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - name: Python tests (push-cookies, gallery-dl config with the pinned gallery-dl)
+        run: |
+          pip install "$(grep -E '^gallery-dl==' toolbox/requirements.txt)"
+          python -m unittest discover -s tools/test -p 'test_*.py' -v
 
   dockerfile:
     name: Dockerfile

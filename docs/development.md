@@ -19,7 +19,7 @@ internal/
   store/             sqlite, goose migrations, sqlc queries
 web/                 SvelteKit SPA (Svelte 5, TypeScript, Tailwind v4); built into web/build and embedded
 tools/builtin/       built-in tools (tool.yaml + run.sh)
-tools/test/          smoke tests with fake downloaders
+tools/test/          smoke tests with fake downloaders, Python tests (push-cookies, gallery-dl config)
 contrib/push-cookies push browser cookies to the app
 deploy/              compose + .env examples
 ```
@@ -40,6 +40,12 @@ server proxy UI requests to Vite, so there is one origin). Log in as
 make test   # go test -race, vitest, tool smoke tests
 make lint
 ```
+
+`make smoke` runs the built-in tools against fake `yt-dlp` / `gallery-dl`
+binaries that record their arguments, and the Python tests in `tools/test`. The
+gallery-dl config tests import the real gallery-dl; they run only when it is
+installed (`pip install -r toolbox/requirements.txt`). CI always runs them with
+the pinned version.
 
 ## Database
 

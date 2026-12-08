@@ -4,12 +4,21 @@
 	import JobTable from '#lib/components/JobTable.svelte';
 	import { api } from '#lib/api.ts';
 	import { onJobEvent } from '#lib/events.svelte.ts';
-	import type { JobStatusEvent, JobView, JobsPage, Progress, Root, ToolView } from '#lib/types.ts';
+	import type {
+		JobStatusEvent,
+		JobView,
+		JobsPage,
+		Progress,
+		Root,
+		SecretView,
+		ToolView
+	} from '#lib/types.ts';
 
 	let roots = $state<Root[]>([]);
 	let active = $state<JobView[]>([]);
 	let recent = $state<JobView[]>([]);
 	let invalidTools = $state<ToolView[]>([]);
+	let secretIssues = $state<SecretView[]>([]);
 
 	async function loadJobs() {
 		const [a, r] = await Promise.all([
@@ -23,6 +32,18 @@
 	$effect(() => {
 		api.get<{ roots: Root[] }>('/roots').then((r) => (roots = r.roots));
 		api.get<ToolView[]>('/tools').then((t) => (invalidTools = t.filter((x) => !x.valid)));
+		api
+			.get<{ secrets: SecretView[] }>('/secrets')
+			.then(
+				(r) =>
+					(secretIssues = r.secrets.filter(
+						(s) =>
+							s.status === 'expired' ||
+							s.status === 'expiring' ||
+							(s.status === 'missing' && s.used_by.some((u) => u.required))
+					))
+			)
+			.catch(() => {});
 		loadJobs();
 	});
 
@@ -50,12 +71,26 @@
 
 <h1 class="h1 mb-4">Dashboard</h1>
 
-{#if invalidTools.length}
+{#if invalidTools.length || secretIssues.length}
 	<section class="card mb-4 border-amber-900 p-4 text-sm">
 		<h2 class="mb-1 flex items-center gap-1 font-medium text-amber-300">
 			<TriangleAlert size={14} /> Warnings
 		</h2>
 		<ul class="list-inside list-disc text-zinc-400">
+			{#each secretIssues as s (s.name)}
+				<li>
+					Secret <a class="link font-mono" href="/secrets#{s.name}">{s.name}</a>
+					{#if s.status === 'missing'}
+						is not set ({s.used_by.map((u) => u.title).join(', ')} need{s.used_by.length === 1
+							? 's'
+							: ''} it)
+					{:else}
+						{s.status === 'expired' ? 'expired' : 'expires'} on {new Date(
+							s.expires_at!
+						).toLocaleDateString()}: re-export the cookies
+					{/if}
+				</li>
+			{/each}
 			{#each invalidTools as t (t.slug)}
 				<li><a class="link" href="/tools/{t.slug}">{t.slug}</a> is invalid: {t.error}</li>
 			{/each}

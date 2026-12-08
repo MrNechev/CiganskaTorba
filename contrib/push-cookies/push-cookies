@@ -1,0 +1,501 @@
+#!/usr/bin/env python3
+"""push-cookies - export a site's cookies from your browser and send them to CiganskaTorba.
+
+Run this on the computer where you are logged in (not on the server). It reads
+the browser's cookie database, decrypts it, builds a Netscape cookies.txt for
+the requested domain(s) and uploads it as a secret:
+
+    push-cookies --browser vivaldi --domain instagram.com \\
+        --secret instagram_cookies --url https://torba.example.org
+
+or writes it to a local file (mode 0600) instead:
+
+    push-cookies --browser firefox --domain youtube.com --output cookies.txt
+
+The API token comes from --token-file, the CT_TOKEN environment variable, or
+an interactive prompt. Create one on the Settings page.
+
+Supported browsers: firefox, and the Chromium family (chrome, chromium,
+vivaldi, brave, edge, opera) on Linux (KWallet or GNOME keyring / libsecret,
+regular, flatpak and snap installs) and macOS (Keychain).
+
+Cookie values are never printed.
+"""
+
+from __future__ import annotations
+
+import argparse
+import configparser
+import getpass
+import glob
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import time
+import urllib.error
+import urllib.request
+from dataclasses import dataclass
+from pathlib import Path
+
+HOME = Path.home()
+IS_MAC = sys.platform == "darwin"
+
+
+def die(msg: str) -> None:
+    print(f"push-cookies: {msg}", file=sys.stderr)
+    sys.exit(1)
+
+
+def info(msg: str) -> None:
+    print(msg, file=sys.stderr)
+
+
+# --- browser profiles ----------------------------------------------------------
+
+# name -> (Linux config dirs incl. flatpak/snap, macOS dir, keyring app names)
+CHROMIUM_BROWSERS: dict[str, tuple[list[str], str, list[str]]] = {
+    "chrome": (
+        [".config/google-chrome", ".var/app/com.google.Chrome/config/google-chrome"],
+        "Library/Application Support/Google/Chrome",
+        ["Chrome"],
+    ),
+    "chromium": (
+        [
+            ".config/chromium",
+            ".var/app/org.chromium.Chromium/config/chromium",
+            "snap/chromium/common/chromium",
+        ],
+        "Library/Application Support/Chromium",
+        ["Chromium"],
+    ),
+    "vivaldi": (
+        [".config/vivaldi", ".var/app/com.vivaldi.Vivaldi/config/vivaldi"],
+        "Library/Application Support/Vivaldi",
+        # Vivaldi on Linux stores its key under Chrome's name.
+        ["Vivaldi", "Chrome", "Chromium"],
+    ),
+    "brave": (
+        [
+            ".config/BraveSoftware/Brave-Browser",
+            ".var/app/com.brave.Browser/config/BraveSoftware/Brave-Browser",
+        ],
+        "Library/Application Support/BraveSoftware/Brave-Browser",
+        ["Brave", "Chrome", "Chromium"],
+    ),
+    "edge": (
+        [".config/microsoft-edge", ".var/app/com.microsoft.Edge/config/microsoft-edge"],
+        "Library/Application Support/Microsoft Edge",
+        ["Microsoft Edge", "Chromium"],
+    ),
+    "opera": (
+        [".config/opera", ".var/app/com.opera.Opera/config/opera"],
+        "Library/Application Support/com.operasoftware.Opera",
+        ["Opera", "Chromium"],
+    ),
+}
+
+FIREFOX_DIRS = [
+    ".mozilla/firefox",
+    ".var/app/org.mozilla.firefox/.mozilla/firefox",
+    "snap/firefox/common/.mozilla/firefox",
+    "Library/Application Support/Firefox",
+]
+
+
+def chromium_cookie_db(browser: str, profile: str | None) -> Path:
+    if profile and Path(profile).is_file():
+        return Path(profile)
+    dirs, mac_dir, _ = CHROMIUM_BROWSERS[browser]
+    roots = [HOME / mac_dir] if IS_MAC else [HOME / d for d in dirs]
+    candidates: list[Path] = []
+    for root in roots:
+        base = Path(profile) if profile and Path(profile).is_absolute() else root / (profile or "Default")
+        candidates += [base / "Network" / "Cookies", base / "Cookies"]
+    for c in candidates:
+        if c.is_file():
+            return c
+    die(
+        f"no {browser} cookie database found; looked in:\n  "
+        + "\n  ".join(str(c) for c in candidates)
+        + "\nUse --profile to point at the profile folder (e.g. 'Profile 1' or an absolute path)."
+    )
+    raise AssertionError
+
+
+def firefox_cookie_db(profile: str | None) -> Path:
+    if profile:
+        p = Path(profile)
+        if p.is_file():
+            return p
+        if (p / "cookies.sqlite").is_file():
+            return p / "cookies.sqlite"
+    for d in FIREFOX_DIRS:
+        root = HOME / d
+        ini = root / "profiles.ini"
+        if not ini.is_file():
+            continue
+        cp = configparser.ConfigParser()
+        cp.read(ini)
+        paths: list[Path] = []
+        # Prefer the profile the installer marks as default, then Default=1.
+        for sec in cp.sections():
+            if sec.startswith("Install") and cp.has_option(sec, "Default"):
+                paths.append(root / cp.get(sec, "Default"))
+        for sec in cp.sections():
+            if cp.get(sec, "Default", fallback="0") == "1" and cp.has_option(sec, "Path"):
+                rel = cp.get(sec, "IsRelative", fallback="1") == "1"
+                pth = cp.get(sec, "Path")
+                paths.append(root / pth if rel else Path(pth))
+        if profile:  # a profile name
+            for sec in cp.sections():
+                if cp.get(sec, "Name", fallback=None) == profile:
+                    paths.insert(0, root / cp.get(sec, "Path"))
+        paths += [Path(p) for p in sorted(glob.glob(str(root / "*.default*")))]
+        for p in paths:
+            if (p / "cookies.sqlite").is_file():
+                return p / "cookies.sqlite"
+    die("no Firefox profile with cookies.sqlite found; use --profile")
+    raise AssertionError
+
+
+def copy_db(db: Path, tmp: Path) -> Path:
+    """Copy the database (and its WAL/journal) so the running browser's lock doesn't matter."""
+    dst = tmp / db.name
+    shutil.copy2(db, dst)
+    for suffix in ("-wal", "-shm", "-journal"):
+        side = db.with_name(db.name + suffix)
+        if side.exists():
+            shutil.copy2(side, tmp / side.name)
+    return dst
+
+
+# --- Chromium decryption -----------------------------------------------------------
+
+
+def run_quiet(cmd: list[str]) -> str | None:
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if r.returncode != 0:
+        return None
+    out = r.stdout.rstrip("\n")
+    return out or None
+
+
+def keyring_passwords(apps: list[str], wallet: str) -> list[bytes]:
+    """Candidate 'Safe Storage' passwords, most likely first."""
+    found: list[bytes] = []
+    if IS_MAC:
+        for app in apps:
+            pw = run_quiet(["security", "find-generic-password", "-w", "-s", f"{app} Safe Storage"])
+            if pw:
+                found.append(pw.encode())
+        return found
+    if shutil.which("kwallet-query"):
+        for app in apps:
+            pw = run_quiet(
+                ["kwallet-query", "--read-password", f"{app} Safe Storage", "--folder", f"{app} Keys", wallet]
+            )
+            if pw and "does not exist" not in pw:
+                found.append(pw.encode())
+    if shutil.which("secret-tool"):
+        for app in apps:
+            pw = run_quiet(["secret-tool", "lookup", "application", app.lower()])
+            if pw:
+                found.append(pw.encode())
+    return found
+
+
+class Decryptor:
+    def __init__(self, passwords: list[bytes], meta_version: int):
+        iters = 1003 if IS_MAC else 1
+        self.v11 = [hashlib.pbkdf2_hmac("sha1", p, b"saltysalt", iters, 16) for p in passwords]
+        self.v10 = (
+            list(self.v11)
+            if IS_MAC
+            else [hashlib.pbkdf2_hmac("sha1", b"peanuts", b"saltysalt", 1, 16)]
+        )
+        self.meta_version = meta_version
+        self.good: dict[bytes, bytes] = {}
+
+    @staticmethod
+    def _aes_cbc(key: bytes, data: bytes) -> bytes:
+        iv = b" " * 16
+        try:
+            from cryptography.hazmat.primitives.ciphers import Cipher, algorithms, modes
+        except ImportError:
+            if not shutil.which("openssl"):
+                die("need either the Python 'cryptography' package or the openssl command")
+            r = subprocess.run(
+                ["openssl", "enc", "-d", "-aes-128-cbc", "-nopad", "-K", key.hex(), "-iv", iv.hex()],
+                input=data,
+                capture_output=True,
+                check=False,
+            )
+            if r.returncode != 0:
+                raise ValueError("openssl failed") from None
+            return r.stdout
+        d = Cipher(algorithms.AES(key), modes.CBC(iv)).decryptor()
+        return d.update(data) + d.finalize()
+
+    def _try(self, key: bytes, host: str, data: bytes) -> str | None:
+        if len(data) % 16:
+            return None
+        try:
+            pt = self._aes_cbc(key, data)
+        except ValueError:
+            return None
+        pad = pt[-1] if pt else 0
+        if not 1 <= pad <= 16 or pt[-pad:] != bytes([pad]) * pad:
+            return None
+        pt = pt[:-pad]
+        if self.meta_version >= 24:
+            if pt[:32] != hashlib.sha256(host.encode()).digest():
+                return None
+            pt = pt[32:]
+        try:
+            s = pt.decode()
+        except UnicodeDecodeError:
+            return None
+        if any(ord(c) < 32 for c in s):
+            return None
+        return s
+
+    def decrypt(self, host: str, value: str, enc: bytes) -> str:
+        if not enc:
+            return value
+        prefix, data = enc[:3], enc[3:]
+        if prefix not in (b"v10", b"v11"):
+            die(
+                f"unsupported cookie encryption {prefix!r} (app-bound encryption is Windows-only; "
+                "export with the browser's own tools there)"
+            )
+        keys = self.v11 if prefix == b"v11" else self.v10
+        if prefix in self.good:
+            keys = [self.good[prefix]] + [k for k in keys if k != self.good[prefix]]
+        for k in keys:
+            s = self._try(k, host, data)
+            if s is not None:
+                self.good[prefix] = k
+                return s
+        if prefix == b"v11" and not self.v11:
+            die("could not read the browser's key from KWallet / the keyring (is it unlocked?)")
+        die("cookie decryption failed (wrong keyring entry? try --wallet or another --browser)")
+        raise AssertionError
+
+
+# --- export ------------------------------------------------------------------------------
+
+
+@dataclass
+class Cookie:
+    host: str
+    path: str
+    secure: bool
+    expires: int  # unix seconds, 0 = session cookie
+    name: str
+    value: str
+
+    def line(self) -> str:
+        sub = "TRUE" if self.host.startswith(".") else "FALSE"
+        return "\t".join(
+            [self.host, sub, self.path, "TRUE" if self.secure else "FALSE", str(self.expires), self.name, self.value]
+        )
+
+
+def host_filter(domains: list[str]) -> tuple[str, list[str]]:
+    clauses, args = [], []
+    for d in domains:
+        d = d.lstrip(".").lower()
+        clauses.append("(host_key = ? OR host_key = ? OR host_key LIKE ?)")
+        args += [d, "." + d, "%." + d]
+    return " OR ".join(clauses), args
+
+
+def export_chromium(db: Path, browser: str, domains: list[str], wallet: str) -> list[Cookie]:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        row = con.execute("SELECT value FROM meta WHERE key='version'").fetchone()
+        meta_version = int(row[0]) if row else 0
+        where, args = host_filter(domains)
+        rows = con.execute(
+            "SELECT host_key, path, is_secure, expires_utc, name, value, encrypted_value "
+            f"FROM cookies WHERE {where} ORDER BY host_key, name",
+            args,
+        ).fetchall()
+    finally:
+        con.close()
+    needs_keyring = any(enc[:3] == b"v11" or (IS_MAC and enc) for *_, enc in rows)
+    passwords = keyring_passwords(CHROMIUM_BROWSERS[browser][2], wallet) if needs_keyring else []
+    dec = Decryptor(passwords, meta_version)
+    out = []
+    for host, path, secure, expires, name, value, enc in rows:
+        exp = max(0, expires // 1_000_000 - 11644473600) if expires else 0
+        out.append(Cookie(host, path, bool(secure), exp, name, dec.decrypt(host, value, enc)))
+    return out
+
+
+def export_firefox(db: Path, domains: list[str]) -> list[Cookie]:
+    con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+    try:
+        where, args = host_filter(domains)
+        where = where.replace("host_key", "host")
+        rows = con.execute(
+            f"SELECT host, path, isSecure, expiry, name, value FROM moz_cookies WHERE {where} ORDER BY host, name",
+            args,
+        ).fetchall()
+    finally:
+        con.close()
+    out = []
+    for host, path, secure, expiry, name, value in rows:
+        exp = int(expiry or 0)
+        if exp > 100_000_000_000:  # newer Firefox stores milliseconds
+            exp //= 1000
+        out.append(Cookie(host, path, bool(secure), exp, name, value))
+    return out
+
+
+DEFAULT_REQUIRED = {"instagram.com": "sessionid", "youtube.com": "SAPISID", "reddit.com": "reddit_session"}
+
+
+def build_cookies_txt(cookies: list[Cookie]) -> str:
+    lines = ["# Netscape HTTP Cookie File", "# Exported by CiganskaTorba push-cookies"]
+    lines += [c.line() for c in cookies]
+    return "\n".join(lines) + "\n"
+
+
+def summarize(cookies: list[Cookie], required: list[str]) -> None:
+    hosts = sorted({c.host.lstrip(".") for c in cookies})
+    info(f"exported {len(cookies)} cookie(s) for {', '.join(hosts) or 'nothing'}")
+    now = time.time()
+    for name in required:
+        match = [c for c in cookies if c.name == name]
+        if not match:
+            die(f"no '{name}' cookie found - are you logged in to the site in this browser profile?")
+        exp = max(c.expires for c in match)
+        if exp == 0:
+            info(f"  {name}: session cookie (no expiry)")
+        elif exp < now:
+            die(f"'{name}' expired on {time.strftime('%Y-%m-%d', time.localtime(exp))}; log in again")
+        else:
+            days = int((exp - now) // 86400)
+            info(f"  {name}: expires {time.strftime('%Y-%m-%d', time.localtime(exp))} (in {days} days)")
+
+
+def push(url: str, token: str, secret: str, content: str, insecure_http: bool) -> None:
+    url = url.rstrip("/")
+    if url.startswith("http://") and not insecure_http:
+        host = url.split("/")[2].split(":")[0]
+        if host not in ("localhost", "127.0.0.1", "::1"):
+            die("refusing to send cookies over plain http; use https or pass --insecure-http")
+    body = json.dumps({"type": "file", "value": content}).encode()
+    req = urllib.request.Request(
+        f"{url}/api/v1/secrets/{secret}",
+        data=body,
+        method="PUT",
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=30) as resp:
+            data = json.loads(resp.read() or b"{}")
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read()).get("error", "")
+        except (ValueError, AttributeError):
+            msg = ""
+        die(f"upload failed: HTTP {e.code} {msg}".rstrip())
+    except urllib.error.URLError as e:
+        die(f"upload failed: {e.reason}")
+    info(f"uploaded to secret '{data.get('name', secret)}'")
+    for w in data.get("warnings") or []:
+        info(f"  warning: {w}")
+
+
+def read_token(args: argparse.Namespace) -> str:
+    if args.token_file:
+        tok = Path(args.token_file).expanduser().read_text().strip()
+    else:
+        tok = os.environ.get("CT_TOKEN", "").strip()
+    if not tok and sys.stdin.isatty():
+        tok = getpass.getpass("CiganskaTorba API token: ").strip()
+    if not tok:
+        die("no API token (use --token-file, CT_TOKEN, or run interactively)")
+    return tok
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser(
+        prog="push-cookies",
+        description="Export a site's cookies from your browser into CiganskaTorba (or a cookies.txt file).",
+    )
+    ap.add_argument(
+        "--browser",
+        default="firefox",
+        choices=["firefox", *CHROMIUM_BROWSERS],
+        help="browser to read cookies from (default: firefox)",
+    )
+    ap.add_argument("--profile", help="profile name, profile folder, or cookie database file")
+    ap.add_argument(
+        "--domain",
+        action="append",
+        required=True,
+        help="cookie domain, e.g. instagram.com (repeatable; subdomains are included)",
+    )
+    ap.add_argument(
+        "--require",
+        action="append",
+        help="cookie that must be present (default: the login cookie for known sites, e.g. sessionid)",
+    )
+    ap.add_argument("--wallet", default="kdewallet", help="KWallet wallet name (default: kdewallet)")
+    dest = ap.add_argument_group("destination (one of)")
+    dest.add_argument("--output", help="write cookies.txt to this file (mode 0600) instead of uploading")
+    dest.add_argument("--secret", help="secret name in CiganskaTorba, e.g. instagram_cookies")
+    ap.add_argument("--url", default=os.environ.get("CT_URL"), help="CiganskaTorba base URL (or $CT_URL)")
+    ap.add_argument("--token-file", help="file containing the API token (default: $CT_TOKEN or a prompt)")
+    ap.add_argument(
+        "--insecure-http", action="store_true", help="allow uploading over plain http to a non-local host"
+    )
+    args = ap.parse_args()
+
+    if bool(args.output) == bool(args.secret):
+        ap.error("give exactly one of --output or --secret")
+    if args.secret and not args.url:
+        ap.error("--secret needs --url (or $CT_URL)")
+
+    required = args.require
+    if required is None:
+        required = [DEFAULT_REQUIRED[d.lstrip(".").lower()] for d in args.domain if d.lstrip(".").lower() in DEFAULT_REQUIRED]
+
+    with tempfile.TemporaryDirectory(prefix="push-cookies.") as td:
+        tmp = Path(td)
+        os.chmod(tmp, 0o700)
+        if args.browser == "firefox":
+            db = copy_db(firefox_cookie_db(args.profile), tmp)
+            cookies = export_firefox(db, args.domain)
+        else:
+            db = copy_db(chromium_cookie_db(args.browser, args.profile), tmp)
+            cookies = export_chromium(db, args.browser, args.domain, args.wallet)
+    if not cookies:
+        die(f"no cookies for {', '.join(args.domain)} in this browser profile")
+    summarize(cookies, required)
+    content = build_cookies_txt(cookies)
+
+    if args.output:
+        out = Path(args.output).expanduser()
+        fd = os.open(out, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(content)
+        os.chmod(out, 0o600)
+        info(f"wrote {out}")
+        return
+    push(args.url, read_token(args), args.secret, content, args.insecure_http)
+
+
+if __name__ == "__main__":
+    main()

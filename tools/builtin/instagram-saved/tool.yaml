@@ -1,0 +1,80 @@
+schema: 1
+slug: instagram-saved
+title: Instagram saved
+description: Download everything in your Instagram "Saved" list.
+help: |
+  Reels and video posts are saved as the video, photo posts as the image, and
+  carousels as every image and video in them. All files go flat into one folder:
+
+  "Video by <user> [<shortcode>].mp4", "Photo by <user> [<shortcode>].jpg" and
+  "Photo by <user> [<shortcode>] (2).jpg" for the 2nd, 3rd, ... item of a carousel.
+  The shortcode is the post ID from https://www.instagram.com/p/<shortcode>/.
+
+  The run stops at the first error (rate limit, login challenge, ban) so the
+  account isn't flagged. Wait a while and click Resume to continue where it
+  stopped. A single file that no longer exists on Instagram is skipped with a
+  warning.
+category: Instagram
+icon: instagram
+entrypoint: run.sh
+lane: instagram
+timeout: 24h
+secrets:
+  - name: instagram_cookies
+    type: file
+    required: true
+    help: Netscape cookies.txt for instagram.com, exported from a browser where you are logged in. See "Secrets and cookies" in the docs (contrib/push-cookies).
+params:
+  - name: dry_run
+    type: bool
+    label: Dry run (list file names, download nothing)
+  - name: range
+    type: string
+    label: Only items
+    help: gallery-dl --range, e.g. "1-20" for the 20 most recent.
+    placeholder: 1-20
+    pattern: '^[0-9]+(-[0-9]*)?(,[0-9]+(-[0-9]*)?)*$'
+    advanced: true
+  - name: resume_cursor
+    type: string
+    label: Resume from cursor
+    help: Filled in automatically when you click Resume on a stopped job.
+    advanced: true
+  - name: file_delay
+    type: string
+    label: Delay before each file (seconds)
+    default: "3-8"
+    pattern: '^[0-9.]+(-[0-9.]+)?$'
+    advanced: true
+  - name: request_delay
+    type: string
+    label: Delay between Instagram API requests (seconds)
+    default: "8-15"
+    pattern: '^[0-9.]+(-[0-9.]+)?$'
+    advanced: true
+  - name: user_agent
+    type: string
+    label: User-Agent
+    help: Use a Chrome-like User-Agent; Instagram may serve lower-quality videos otherwise. Ideally the one of the browser the cookies came from.
+    default: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
+    advanced: true
+  - name: extra_args
+    type: args
+    label: Extra gallery-dl arguments
+    advanced: true
+output:
+  required: true
+library:
+  platform: instagram
+  filename_id: '\[(?P<id>[A-Za-z0-9_-]{5,})\](?: \((?P<part>\d+)\))?\.[A-Za-z0-9]+$'
+  url_id: 'instagram\.com/(?:[^/?#]+/)?(?:p|reel|reels|tv)/(?P<id>[A-Za-z0-9_-]+)'
+  part_default: 1
+  archive:
+    gallery-dl: 'instagram{id}_{part}'
+    yt-dlp: 'instagram {id}'
+dedup:
+  default_scope: folder
+  archives: [gallery-dl]
+resume:
+  pattern: "-o cursor=(?P<token>[^\\s']+)"
+  param: resume_cursor

@@ -17,6 +17,7 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
@@ -36,6 +37,7 @@ type Deps struct {
 	Jobs    *jobs.Service
 	Runner  *runner.Runner
 	Hub     *runner.Hub
+	Secrets *secrets.Service
 	Version string
 	Commit  string
 	Ext     []func(*API) // extra route registrations
@@ -90,6 +92,13 @@ func (a *API) routes() {
 	if a.Jobs != nil {
 		a.jobRoutes()
 	}
+	if a.Secrets != nil {
+		a.secretRoutes()
+	}
+
+	a.Handle("GET /tokens", a.listTokens)
+	a.Handle("POST /tokens", a.createToken)
+	a.Handle("DELETE /tokens/{id}", a.deleteToken)
 
 	a.Handle("GET /bookmarks", a.listBookmarks)
 	a.Handle("POST /bookmarks", a.createBookmark)
@@ -106,6 +115,7 @@ type ctxKey int
 
 const (
 	ctxAuthKind ctxKey = iota
+	ctxToken
 )
 
 type authKind int
@@ -169,15 +179,25 @@ func (a *API) requireSession(h http.HandlerFunc) http.Handler {
 func (a *API) requireSessionOrToken(h http.HandlerFunc) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if bearer, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok {
-			if _, err := a.Auth.VerifyToken(r.Context(), strings.TrimSpace(bearer)); err != nil {
+			tok, err := a.Auth.VerifyToken(r.Context(), strings.TrimSpace(bearer))
+			if err != nil {
 				a.authError(w, err)
 				return
 			}
-			h(w, r.WithContext(context.WithValue(r.Context(), ctxAuthKind, authToken)))
+			ctx := context.WithValue(r.Context(), ctxAuthKind, authToken)
+			h(w, r.WithContext(context.WithValue(ctx, ctxToken, tok)))
 			return
 		}
 		a.requireSession(h).ServeHTTP(w, r)
 	})
+}
+
+// requestVia describes how a request was authenticated: "ui" or "token:<name>".
+func requestVia(r *http.Request) string {
+	if tok, ok := r.Context().Value(ctxToken).(auth.APIToken); ok {
+		return "token:" + tok.Name
+	}
+	return "ui"
 }
 
 func (a *API) authError(w http.ResponseWriter, err error) {

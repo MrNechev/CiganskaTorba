@@ -16,6 +16,7 @@ import (
 
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
 
@@ -35,15 +36,21 @@ func newJobEnv(t *testing.T) *testEnv {
 		}
 		logs := filepath.Join(a.Config.ConfigDir, "logs")
 		_ = os.MkdirAll(logs, 0o755)
+		sec, err := secrets.New(a.Store, []byte("0123456789abcdef0123456789abcdef"))
+		if err != nil {
+			t.Fatal(err)
+		}
 		hub = runner.NewHub()
 		run = runner.New(runner.Options{
 			Store: a.Store, Tools: reg, Roots: a.Roots, Hub: hub, Logger: slog.New(slog.NewTextHandler(io.Discard, nil)),
 			LogsDir: logs, WorkRoot: a.Config.WorkDir, MaxConcurrent: 2,
+			Hooks: []runner.Hook{&secrets.Hook{Secrets: sec}},
 		})
-		svc = &jobs.Service{Store: a.Store, Tools: reg, Roots: a.Roots, Runner: run, Hub: hub}
-		a.Tools, a.Jobs, a.Runner, a.Hub = reg, svc, run, hub
+		svc = &jobs.Service{Store: a.Store, Tools: reg, Roots: a.Roots, Runner: run, Hub: hub, Secrets: sec}
+		a.Tools, a.Jobs, a.Runner, a.Hub, a.Secrets = reg, svc, run, hub, sec
 		a.toolRoutes()
 		a.jobRoutes()
+		a.secretRoutes()
 	})
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan struct{})

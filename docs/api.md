@@ -140,3 +140,25 @@ automatically with `Last-Event-ID`, which is used instead of `offset`.
 ```sh
 curl -N -b cookies.txt http://localhost:8080/api/v1/jobs/12/events
 ```
+
+## Secrets
+
+Values are write-only: no endpoint returns them.
+
+| Method & path | Description |
+|---|---|
+| `GET /secrets` | Stored secrets plus the ones tools declare but that aren't set: `{"secrets": [{"name","type","set","status","size","login_cookie","expires_at","cookie_domains","updated_at","updated_via","last_used_at","last_used_job_id","help","used_by":[{"slug","title","required"}]}]}`. `status` is `missing`, `ok`, `expiring` (login cookie expires within 7 days) or `expired`. |
+| `PUT /secrets/{name}` **(token)** | `{"type": "file" \| "value", "value": "…"}` creates or replaces a secret (at most 1 MiB). `type` defaults to the type tools declare for the name, otherwise `file`. Returns `{"name","secret","warnings":[…]}`; warnings such as an expired login cookie don't prevent saving. `400` when the type contradicts the declared one. |
+| `POST /secrets/{name}` **(token)** | Same as `PUT`. |
+| `DELETE /secrets/{name}` | `204`, or `404`. |
+
+## API tokens
+
+| Method & path | Description |
+|---|---|
+| `GET /tokens` | `{"tokens": [{"id","name","prefix","created_at","last_used_at"}]}` |
+| `POST /tokens` | `{"name"}` → `201 {"token": "ct_…", "info": {…}}`. The token is shown only in this response. |
+| `DELETE /tokens/{id}` | Revokes a token. |
+
+API tokens are accepted only by the endpoints marked **(token)**. Everything
+else answers `401` to a bearer token.
