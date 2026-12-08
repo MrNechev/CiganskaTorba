@@ -56,7 +56,7 @@ dev: dev-env
 	fi
 
 sqlc:
-	docker run --rm -v $(CURDIR):/src:z -w /src sqlc/sqlc:1.31.1 generate
+	docker run --rm --user "$(shell id -u):$(shell id -g)" -v "$(CURDIR):/src:z" -w /src sqlc/sqlc:1.31.1 generate
 
 docker:
 	docker build -t ciganskatorba:dev --build-arg VERSION=$(VERSION) --build-arg COMMIT=$(COMMIT) .
