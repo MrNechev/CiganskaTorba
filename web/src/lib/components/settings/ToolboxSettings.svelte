@@ -54,7 +54,8 @@
 	<p class="mb-3 text-sm text-zinc-400">
 		When a site changes and downloads start failing, a newer yt-dlp or gallery-dl usually fixes it.
 		<b>Update downloaders</b> installs the latest releases into <code>/config</code>; they are used
-		instead of the image's versions until you reset or the image ships newer ones.
+		instead of the image's versions until you reset them or an image upgrade brings the same or
+		newer versions.
 	</p>
 	{#if tb}
 		<table class="mb-3 w-full max-w-xl text-sm">
@@ -72,7 +73,14 @@
 					<tr class="border-t border-zinc-800">
 						<td class="py-1 font-mono text-xs">{p.name}</td>
 						<td class="font-mono text-xs text-zinc-400">{p.image || '–'}</td>
-						<td class="font-mono text-xs text-zinc-400">{p.overlay || '–'}</td>
+						<td class="font-mono text-xs text-zinc-400">
+							{p.overlay || '–'}{#if p.stale}<span
+									class="ml-1 font-sans text-amber-300"
+									title="Older than the image's version: reset or update again"
+								>
+									older
+								</span>{/if}
+						</td>
 						<td class="font-mono text-xs {p.overlay && tb.overlay ? 'text-emerald-300' : ''}">
 							{p.active || '–'}
 						</td>

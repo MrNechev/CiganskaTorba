@@ -373,6 +373,7 @@ export interface ToolboxPackage {
 	image: string;
 	overlay: string;
 	active: string;
+	stale: boolean;
 }
 
 export interface ToolboxView {

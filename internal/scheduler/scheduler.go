@@ -132,7 +132,7 @@ func (s *Service) fire(id int64) {
 	}
 }
 
-var errSkipped = errors.New("skipped")
+var errSkipped = errors.New("not started")
 
 // RunNow starts a schedule's run immediately (the "Run now" button).
 func (s *Service) RunNow(ctx context.Context, id int64) (db.Job, error) {
@@ -151,13 +151,13 @@ func (s *Service) trigger(ctx context.Context, id int64, manual bool) (db.Job, e
 	if sc.LastRunJobID != nil {
 		prev, err := s.st.GetJob(ctx, *sc.LastRunJobID)
 		if err == nil && !runner.IsFinal(prev.Status) {
-			msg := fmt.Sprintf("skipped at %s: the previous run (job #%d) is still %s",
-				s.now().Format("2006-01-02 15:04"), prev.ID, prev.Status)
+			why := fmt.Sprintf("the previous run (job #%d) is still %s", prev.ID, prev.Status)
 			if !manual {
+				msg := fmt.Sprintf("skipped at %s: %s", s.now().Format("2006-01-02 15:04"), why)
 				_ = s.st.RecordScheduleRun(ctx, db.RecordScheduleRunParams{LastRunAt: sc.LastRunAt, LastRunJobID: sc.LastRunJobID, LastError: msg, ID: id})
 				s.log.Info("scheduled run skipped", "schedule", id, "previous_job", prev.ID)
 			}
-			return db.Job{}, fmt.Errorf("%w: %s", errSkipped, msg)
+			return db.Job{}, fmt.Errorf("%w: %s", errSkipped, why)
 		}
 	}
 	req, err := requestOf(sc)

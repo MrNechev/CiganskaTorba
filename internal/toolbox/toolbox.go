@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -34,6 +35,7 @@ type Package struct {
 	Image   string `json:"image"`   // version installed in the image ("" if missing)
 	Overlay string `json:"overlay"` // version in the overlay ("" if none)
 	Active  string `json:"active"`  // the version tools use
+	Stale   bool   `json:"stale"`   // the overlay's version is older than the image's
 }
 
 // Program is a helper binary.
@@ -115,11 +117,92 @@ func (t *Toolbox) Info(ctx context.Context) Info {
 		p.Active = p.Image
 		if info.Overlay && p.Overlay != "" {
 			p.Active = p.Overlay
+			c, ok := CompareVersions(p.Overlay, p.Image)
+			p.Stale = ok && c < 0
 		}
 		info.Packages = append(info.Packages, p)
 	}
 	info.Programs = programs
 	return info
+}
+
+// PruneOutdated removes the overlay when it offers nothing newer than the
+// image, typically after an image upgrade: otherwise the older overlay copies
+// would keep winning. It reports whether the overlay was removed. When a
+// version can't be read or compared the overlay is kept.
+func (t *Toolbox) PruneOutdated(ctx context.Context) (bool, error) {
+	if !t.Active() {
+		return false, nil
+	}
+	if !outdated(imagePackages(ctx), t.overlayPackages()) {
+		return false, nil
+	}
+	return true, t.Reset()
+}
+
+// outdated reports whether every package in the overlay has the same or an
+// older version than in the image.
+func outdated(image, overlay map[string]string) bool {
+	found := false
+	for _, name := range Packages {
+		ov := overlay[name]
+		if ov == "" {
+			continue
+		}
+		found = true
+		c, ok := CompareVersions(ov, image[name])
+		if !ok || c > 0 {
+			return false
+		}
+	}
+	return found
+}
+
+// CompareVersions compares dotted versions such as "2026.12.06",
+// "2026.12.07.232651.dev0" or "1.32.22" component by component, numerically
+// where both components start with digits. A version with more components
+// is newer ("2026.12.07.1" > "2026.12.07"). ok is false when either version
+// is empty or doesn't start with a number.
+func CompareVersions(a, b string) (c int, ok bool) {
+	pa, pb := versionParts(a), versionParts(b)
+	if len(pa) == 0 || len(pb) == 0 {
+		return 0, false
+	}
+	for i := range min(len(pa), len(pb)) {
+		if pa[i] != pb[i] {
+			if pa[i] < pb[i] {
+				return -1, true
+			}
+			return 1, true
+		}
+	}
+	switch {
+	case len(pa) < len(pb):
+		return -1, true
+	case len(pa) > len(pb):
+		return 1, true
+	}
+	return 0, true
+}
+
+var leadingNum = regexp.MustCompile(`^\d+`)
+
+// versionParts returns the leading number of each dot-separated component,
+// stopping at the first component without one.
+func versionParts(v string) []int {
+	var out []int
+	for part := range strings.SplitSeq(v, ".") {
+		n := leadingNum.FindString(part)
+		if n == "" {
+			break
+		}
+		i, err := strconv.Atoi(n)
+		if err != nil {
+			break
+		}
+		out = append(out, i)
+	}
+	return out
 }
 
 // overlayPackages reads versions from the *.dist-info folders pip writes.

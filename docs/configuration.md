@@ -65,7 +65,9 @@ the latest releases right away:
 - Schedule the **Update downloaders** tool (e.g. `0 4 * * 1`) to stay current
   automatically.
 
-The overlay survives image upgrades. When the image ships a newer version than
-the overlay, reset the overlay (or update it again). Otherwise the older
-overlay copy keeps winning.
+The overlay survives restarts and image upgrades. At startup it is removed
+automatically when it has nothing newer than the image, i.e. when every
+package in it has the same or an older version (logged as `toolbox overlay
+removed`). If only some packages are older, which can happen after a partial
+update, Settings marks them **older**: update again or reset.
 

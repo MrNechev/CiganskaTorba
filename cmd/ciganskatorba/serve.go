@@ -87,7 +87,11 @@ func serve(ctx context.Context, stderr io.Writer) error {
 	go lib.Run(ctx, cfg.ScanInterval)
 
 	tb := &toolbox.Toolbox{Dir: cfg.ToolboxOverlayDir()}
-	if tb.Active() {
+	if removed, err := tb.PruneOutdated(ctx); err != nil {
+		logger.Warn("toolbox overlay", "err", err)
+	} else if removed {
+		logger.Info("toolbox overlay removed: the image has the same or newer versions", "dir", tb.Dir)
+	} else if tb.Active() {
 		logger.Info("toolbox overlay in use", "dir", tb.Dir)
 	}
 

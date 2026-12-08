@@ -45,3 +45,49 @@ func TestOverlay(t *testing.T) {
 		t.Error("reset of an unexpected path allowed")
 	}
 }
+
+func TestCompareVersions(t *testing.T) {
+	cases := []struct {
+		a, b string
+		c    int
+		ok   bool
+	}{
+		{"2026.12.06", "2026.12.06", 0, true},
+		{"2026.12.07.232651dev", "2026.12.06", 1, true},
+		{"2026.12.07.232651.dev0", "2026.12.07", 1, true},
+		{"2026.1.5", "2026.01.05", 0, true},
+		{"1.32.9", "1.32.22", -1, true},
+		{"1.33.0", "1.32.22", 1, true},
+		{"", "1.0", 0, false},
+		{"abc", "1.0", 0, false},
+	}
+	for _, tc := range cases {
+		c, ok := CompareVersions(tc.a, tc.b)
+		if c != tc.c || ok != tc.ok {
+			t.Errorf("CompareVersions(%q, %q) = %d, %v; want %d, %v", tc.a, tc.b, c, ok, tc.c, tc.ok)
+		}
+	}
+}
+
+func TestOutdated(t *testing.T) {
+	image := map[string]string{"yt-dlp": "2026.12.06", "gallery-dl": "1.32.22"}
+	cases := []struct {
+		name    string
+		overlay map[string]string
+		want    bool
+	}{
+		{"same versions", map[string]string{"yt-dlp": "2026.12.06", "gallery-dl": "1.32.22"}, true},
+		{"older", map[string]string{"yt-dlp": "2026.11.01", "gallery-dl": "1.32.20"}, true},
+		{"one newer", map[string]string{"yt-dlp": "2026.12.07.1dev", "gallery-dl": "1.32.22"}, false},
+		{"unreadable", map[string]string{"yt-dlp": "weird"}, false},
+		{"empty overlay", map[string]string{}, false},
+	}
+	for _, tc := range cases {
+		if got := outdated(image, tc.overlay); got != tc.want {
+			t.Errorf("%s: outdated = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+	if outdated(map[string]string{}, map[string]string{"yt-dlp": "2026.12.06"}) {
+		t.Error("unknown image versions must keep the overlay")
+	}
+}
