@@ -26,7 +26,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
 # ---- 3. runtime with the toolbox -----------------------------------------------
 FROM denoland/deno:bin-2.9.8 AS deno
 
-FROM python:3.14-slim-trixie
+FROM python:3.15-slim-trixie
 ARG VERSION=dev
 ARG COMMIT=""
 LABEL org.opencontainers.image.title="CiganskaTorba" \
