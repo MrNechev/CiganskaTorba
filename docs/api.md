@@ -40,13 +40,15 @@ server rejects `..` and symlinks that leave the root.
 
 | Method & path | Description |
 |---|---|
-| `GET /tools` | All tools, invalid ones included: `[{"slug","title","description","category","icon","lane","builtin","valid","error","hash","platform","default_scope","resumable","manifest"}]`. |
+| `GET /tools` | All tools, invalid ones included: `[{"slug","title","description","category","icon","lane","builtin","valid","error","hash","platform","default_scope","resumable","manifest","settings"}]`. `settings` is `{"default_out": {"root","rel"} \| null, "dedup_scope", "pinned"}`. |
 | `GET /tools/{slug}` | `{"tool", "manifest_yaml", "script"}`. |
 | `POST /tools/import` | `{"name","script","category"}` → `201` tool. The script must start with `#!`. |
 | `POST /tools/reload` | Re-reads every tool folder from disk. |
 | `POST /tools/validate` | `{"yaml"}` → `{"valid","problems":[…],"manifest"}`. Nothing is saved. |
 | `PUT /tools/{slug}/manifest` | `{"yaml"}`: saves a user tool's manifest. `400 {"problems"}` if invalid, `403` for built-ins. |
-| `DELETE /tools/{slug}` | Deletes a user tool's folder. `403` for built-ins. |
+| `DELETE /tools/{slug}` | Deletes a user tool's folder (and its settings). `403` for built-ins. |
+| `POST /tools/{slug}/fork` | `{"title","slug"}` (both optional) → `201` the new tool. Copies the tool folder (built-in or user) to `/config/tools/<slug>`. The default slug is `<slug>-custom`, or one made from `title`. `400` if the given slug is taken or invalid. |
+| `PUT /tools/{slug}/settings` | `{"default_out","dedup_scope","pinned"}` → the stored settings. `default_out` must be inside a mounted root (it is created on the first run if missing); `dedup_scope` is `""` (tool default), `folder`, `tool`, `platform` or `off`. |
 | `POST /tools/{slug}/preflight` | Body as for `POST /jobs`. Reads item ids from the URLs among the params and looks them up in the library: `{"supported","scope","will_skip","items":[{"url","id","matches":[{"id","part","root","path","display","state","source","seen_at","job_id"}]}]}`. `supported` is false when the tool has no `library.url_id`. In the `folder` scope, without `out` nothing is looked up. With dedup `off` the whole platform is searched and `will_skip` is false. |
 
 ## Jobs
@@ -105,7 +107,8 @@ Responses:
 
 `status` is one of `queued`, `running`, `succeeded`, `failed`, `cancelled` or
 `stopped-resumable`. `trigger` is one of `manual`, `rerun`, `resume`, `schedule`
-or `webhook`.
+or `webhook`. Jobs started by a schedule also have `"schedule_id"` (otherwise
+`null`).
 
 ### Endpoints
 
@@ -161,6 +164,46 @@ See [Library and dedup](library-and-dedup.md) for the concepts.
 | `GET /library/items?q=&platform=&limit=` | Items whose id equals `q`, or whose file name or id contains it (case-insensitive): `[{"platform","id","files":[{"part","root","path","display","state","source","size","seen_at","job_id"}]}]`. `source` is `file` or `archive`. |
 | `DELETE /library/items/{platform}/{id}` | Forget an item: its files become `forgotten` and its archive entries are dropped, so the next run downloads it again. `{"forgotten": n}`, or `404`. |
 | `GET /library/stats` | `{"folders","items","by_platform":{…},"files","missing","unrecognised","bytes"}` |
+
+## Schedules
+
+| Method & path | Description |
+|---|---|
+| `GET /schedules` | `[schedule]`, ordered by name. |
+| `POST /schedules` | `{"name","tool","cron","params","out","dedup_scope","options","enabled"}` → `201` schedule. Validated like `POST /jobs` (`400 {"error","fields"}`; `fields.cron` for a bad expression), except that missing secrets are allowed. `enabled` defaults to `true`; `name` defaults to the tool title. |
+| `GET /schedules/{id}` | One schedule. |
+| `PUT /schedules/{id}` | Same body as `POST` (`tool` is ignored) → schedule. |
+| `PUT /schedules/{id}/enabled` | `{"enabled": bool}` → schedule. |
+| `POST /schedules/{id}/run` | Starts a run now → `201` job. `409` while the previous run is still queued or running. |
+| `DELETE /schedules/{id}` | `204`. Its jobs stay in the history. |
+
+```json
+{
+  "id": 3, "name": "Saved posts, nightly", "tool": "instagram-saved", "tool_title": "Instagram saved",
+  "cron": "0 3 * * *", "params": { … }, "out": { "root": "media", "rel": "instagram" },
+  "dedup_scope": "", "options": {}, "enabled": true,
+  "created_at": "…", "updated_at": "…", "next_run_at": "…",
+  "last_run_at": "…", "last_run_job_id": 41, "last_run_status": "succeeded", "last_error": ""
+}
+```
+
+`cron` takes five fields or a descriptor (`@daily`, `@every 6h`, at least
+`1m`) in the container's time zone. See
+[schedules](schedules-and-notifications.md#timing). `last_error` explains the
+last skipped or failed start and is cleared by the next successful one.
+
+## Toolbox and webhook
+
+| Method & path | Description |
+|---|---|
+| `GET /toolbox` | `{"overlay_dir","overlay","packages":[{"name","image","overlay","active"}],"programs":[{"name","version"}],"update_tool","last_update","updating"}`. `last_update` is the latest job of the update tool, or `null`. |
+| `POST /toolbox/update` | `{"pre": bool}` → `201` job of the **Update downloaders** tool. `409` while one is running. |
+| `DELETE /toolbox/overlay` | Removes the overlay and returns the toolbox as above. `409` while an update is running. |
+| `GET /settings/webhook` | `{"url","events","format","base_url"}`. `events` is `all` or `failures`; `format` is `json` or `text`. |
+| `PUT /settings/webhook` | Same body → the stored settings. An empty `url` turns the webhook off. `400 {"fields"}` for an invalid URL or value. |
+| `POST /settings/webhook/test` | Same body; sends a test notification with these settings (nothing is saved). `{"ok": true}`, or `502` with the error. |
+
+The webhook body is described in [notifications](schedules-and-notifications.md#webhook).
 
 ## Secrets
 

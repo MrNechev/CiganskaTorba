@@ -1,6 +1,7 @@
 package tools
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io/fs"
@@ -8,6 +9,8 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"go.yaml.in/yaml/v3"
 )
 
 // Import errors.
@@ -218,4 +221,162 @@ func (r *Registry) Delete(slug string) error {
 		return err
 	}
 	return r.Reload()
+}
+
+// ForkRequest names the copy of a tool.
+type ForkRequest struct {
+	Slug  string `json:"slug"`  // optional; derived from the title or "<slug>-custom"
+	Title string `json:"title"` // optional; defaults to "<title> (custom)"
+}
+
+// maxForkSize bounds what a fork copies: tool folders hold scripts and small
+// config files.
+const maxForkSize = 16 << 20
+
+// Fork copies a tool's folder (built-in or user) into the user tools
+// directory under a new slug and title, so it can be edited.
+func (r *Registry) Fork(slug string, req ForkRequest) (*Tool, error) {
+	src, ok := r.Get(slug)
+	if !ok {
+		return nil, fs.ErrNotExist
+	}
+	if src.Manifest == nil {
+		return nil, fmt.Errorf("cannot fork %s: %s", slug, src.Error)
+	}
+	if r.userDir == "" {
+		return nil, errors.New("no user tools directory configured")
+	}
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = src.Manifest.Title + " (custom)"
+	}
+	base := strings.TrimSpace(req.Slug)
+	switch {
+	case base != "":
+		base = Slugify(base)
+	case req.Title != "":
+		base = Slugify(title)
+	default:
+		base = src.Manifest.Slug + "-custom"
+	}
+	newSlug := r.uniqueSlug(base)
+	if req.Slug != "" && newSlug != base {
+		return nil, fmt.Errorf("a tool named %q already exists", base)
+	}
+
+	data, err := os.ReadFile(filepath.Join(src.Dir, ManifestFile))
+	if err != nil {
+		return nil, err
+	}
+	manifest, err := renameManifest(data, newSlug, title)
+	if err != nil {
+		return nil, err
+	}
+	if err := os.MkdirAll(r.userDir, 0o755); err != nil {
+		return nil, err
+	}
+	dst := filepath.Join(r.userDir, newSlug)
+	if err := os.Mkdir(dst, 0o755); err != nil {
+		return nil, err
+	}
+	if err := copyToolDir(src.Dir, dst); err != nil {
+		_ = os.RemoveAll(dst)
+		return nil, err
+	}
+	if err := os.WriteFile(filepath.Join(dst, ManifestFile), manifest, 0o644); err != nil {
+		_ = os.RemoveAll(dst)
+		return nil, err
+	}
+	if err := r.Reload(); err != nil {
+		return nil, err
+	}
+	t, ok := r.Get(newSlug)
+	if !ok {
+		return nil, fmt.Errorf("forked tool %s did not load", newSlug)
+	}
+	return t, nil
+}
+
+// renameManifest sets slug and title in a manifest, keeping its layout and
+// comments.
+func renameManifest(data []byte, slug, title string) ([]byte, error) {
+	var doc yaml.Node
+	if err := yaml.Unmarshal(data, &doc); err != nil {
+		return nil, fmt.Errorf("invalid YAML: %w", err)
+	}
+	if doc.Kind != yaml.DocumentNode || len(doc.Content) == 0 || doc.Content[0].Kind != yaml.MappingNode {
+		return nil, errors.New("the manifest is not a YAML mapping")
+	}
+	root := doc.Content[0]
+	set := func(key, value string) {
+		for i := 0; i+1 < len(root.Content); i += 2 {
+			if root.Content[i].Value == key {
+				root.Content[i+1].SetString(value)
+				return
+			}
+		}
+		k := &yaml.Node{}
+		k.SetString(key)
+		v := &yaml.Node{}
+		v.SetString(value)
+		root.Content = append(root.Content, k, v)
+	}
+	set("slug", slug)
+	set("title", title)
+	var buf bytes.Buffer
+	enc := yaml.NewEncoder(&buf)
+	enc.SetIndent(2)
+	if err := enc.Encode(&doc); err != nil {
+		return nil, err
+	}
+	if err := enc.Close(); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// copyToolDir copies regular files and folders (no symlinks, no hidden
+// entries) from src to dst, keeping the executable bits. Both sides are
+// opened as os.Root, so nothing outside the two folders can be touched.
+func copyToolDir(src, dst string) error {
+	from, err := os.OpenRoot(src)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = from.Close() }()
+	to, err := os.OpenRoot(dst)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = to.Close() }()
+	var total int64
+	return fs.WalkDir(from.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || p == "." {
+			return err
+		}
+		if strings.HasPrefix(d.Name(), ".") || d.Name() == "__pycache__" {
+			if d.IsDir() {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if d.IsDir() {
+			return to.Mkdir(p, 0o755)
+		}
+		if !d.Type().IsRegular() {
+			return nil
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		if total += info.Size(); total > maxForkSize {
+			return errors.New("the tool folder is too large to fork")
+		}
+		data, err := from.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return to.WriteFile(p, data, info.Mode().Perm()|0o600)
+	})
 }

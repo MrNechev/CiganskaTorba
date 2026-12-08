@@ -45,6 +45,7 @@ type Job struct {
 	ProgressDone    int64  `json:"progress_done"`
 	ProgressTotal   int64  `json:"progress_total"`
 	ProgressLabel   string `json:"progress_label"`
+	ScheduleID      *int64 `json:"schedule_id"`
 }
 
 type JobFile struct {
@@ -106,6 +107,24 @@ type LoginAttempt struct {
 	At int64  `json:"at"`
 }
 
+type Schedule struct {
+	ID           int64  `json:"id"`
+	Name         string `json:"name"`
+	ToolSlug     string `json:"tool_slug"`
+	Cron         string `json:"cron"`
+	ParamsJson   string `json:"params_json"`
+	OutRoot      string `json:"out_root"`
+	OutRel       string `json:"out_rel"`
+	DedupScope   string `json:"dedup_scope"`
+	OptionsJson  string `json:"options_json"`
+	Enabled      int64  `json:"enabled"`
+	CreatedAt    int64  `json:"created_at"`
+	UpdatedAt    int64  `json:"updated_at"`
+	LastRunAt    *int64 `json:"last_run_at"`
+	LastRunJobID *int64 `json:"last_run_job_id"`
+	LastError    string `json:"last_error"`
+}
+
 type Secret struct {
 	Name          string `json:"name"`
 	Type          string `json:"type"`
@@ -133,4 +152,13 @@ type Session struct {
 type Setting struct {
 	Key   string `json:"key"`
 	Value string `json:"value"`
+}
+
+type ToolSetting struct {
+	ToolSlug    string `json:"tool_slug"`
+	DefaultRoot string `json:"default_root"`
+	DefaultRel  string `json:"default_rel"`
+	DedupScope  string `json:"dedup_scope"`
+	Pinned      int64  `json:"pinned"`
+	UpdatedAt   int64  `json:"updated_at"`
 }

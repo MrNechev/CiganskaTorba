@@ -1,0 +1,20 @@
+schema: 1
+slug: toolbox-update
+title: Update downloaders
+description: Upgrade yt-dlp and gallery-dl to their latest releases without waiting for a new image.
+help: |
+  Sites change often and yt-dlp / gallery-dl follow quickly. This installs
+  their latest versions with pip into /config/toolbox-overlay, which every
+  tool then uses instead of the versions built into the image.
+  The overlay replaces itself only after a successful install, so a failed
+  update changes nothing. "Reset to image versions" on the Settings page
+  removes it again. Schedule this tool (e.g. weekly) to stay current.
+category: System
+icon: download
+entrypoint: run.sh
+lane: toolbox
+timeout: 30m
+params:
+  - name: pre
+    type: bool
+    label: Include pre-releases (yt-dlp nightly builds)

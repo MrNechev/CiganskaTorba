@@ -195,6 +195,51 @@ else
     fail "instagram-post: exit 1 (status $status)"
 fi
 
+# --- toolbox-update --------------------------------------------------------------------------
+# A fake python3: "-m pip install ... --target DIR" records argv and fills DIR;
+# anything else (the version listing) prints a line.
+mkdir -p "$tmp/pybin"
+cat > "$tmp/pybin/python3" <<'FAKE'
+#!/usr/bin/env bash
+if [ "${1:-}" = "-m" ]; then
+    printf '%s\n' "$@" > "$FAKE_ARGS"
+    if [ "${FAKE_EXIT:-0}" != 0 ]; then echo "ERROR: no network" >&2; exit "$FAKE_EXIT"; fi
+    prev="" target=""
+    for a in "$@"; do [ "$prev" = "--target" ] && target=$a; prev=$a; done
+    mkdir -p "$target/yt_dlp-2099.1.1.dist-info"
+    echo new > "$target/marker"
+    exit 0
+fi
+echo "  yt-dlp      (fake)"
+FAKE
+chmod +x "$tmp/pybin/python3"
+ov="$tmp/cfg/toolbox-overlay"
+mkdir -p "$ov" && echo old > "$ov/marker"
+tbpath="PATH=$tmp/pybin:$tmp/bin:/usr/bin:/bin"
+
+run toolbox-update "$tbpath" CT_TOOLBOX_OVERLAY="$ov" || true
+if [ "$status" -eq 0 ] && [ "$(cat "$ov/marker")" = new ] && [ ! -e "$ov.new" ] && [ ! -e "$ov.old" ] &&
+   has_seq --target "$ov.new" && has 'yt-dlp[default]' && has gallery-dl && has --upgrade && ! has --pre; then
+    pass "toolbox-update: installs into a new folder and swaps it in"
+else
+    fail "toolbox-update: swap (status $status)"; cat "$tmp/args" "$tmp/stdout"
+fi
+
+echo old > "$ov/marker"
+run toolbox-update "$tbpath" CT_TOOLBOX_OVERLAY="$ov" CT_PARAM_PRE=1 FAKE_EXIT=1 || true
+if [ "$status" -ne 0 ] && [ "$(cat "$ov/marker")" = old ] && [ ! -e "$ov.new" ] && has --pre; then
+    pass "toolbox-update: a failed install keeps the current overlay; --pre"
+else
+    fail "toolbox-update: failure handling (status $status)"; cat "$tmp/stdout"
+fi
+
+run toolbox-update "$tbpath" CT_TOOLBOX_OVERLAY=/etc || true
+if [ "$status" -eq 2 ]; then
+    pass "toolbox-update: refuses an unexpected overlay path"
+else
+    fail "toolbox-update: path check (status $status)"
+fi
+
 if [ "$fails" -gt 0 ]; then
     echo "$fails smoke test(s) failed"
     exit 1

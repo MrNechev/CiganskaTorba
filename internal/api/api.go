@@ -17,9 +17,12 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
 	"github.com/MrNechev/CiganskaTorba/internal/library"
+	"github.com/MrNechev/CiganskaTorba/internal/notify"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
+	"github.com/MrNechev/CiganskaTorba/internal/scheduler"
 	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
+	"github.com/MrNechev/CiganskaTorba/internal/toolbox"
 	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
 
@@ -29,20 +32,23 @@ const SessionCookie = "ct_session"
 // Deps are the services the API needs. Optional services may be nil while the
 // corresponding milestone is not wired in.
 type Deps struct {
-	Config  *config.Config
-	Logger  *slog.Logger
-	Store   *store.Store
-	Auth    *auth.Service
-	Roots   *fsroots.Roots
-	Tools   *tools.Registry
-	Jobs    *jobs.Service
-	Runner  *runner.Runner
-	Hub     *runner.Hub
-	Secrets *secrets.Service
-	Library *library.Service
-	Version string
-	Commit  string
-	Ext     []func(*API) // extra route registrations
+	Config    *config.Config
+	Logger    *slog.Logger
+	Store     *store.Store
+	Auth      *auth.Service
+	Roots     *fsroots.Roots
+	Tools     *tools.Registry
+	Jobs      *jobs.Service
+	Runner    *runner.Runner
+	Hub       *runner.Hub
+	Secrets   *secrets.Service
+	Library   *library.Service
+	Scheduler *scheduler.Service
+	Toolbox   *toolbox.Toolbox
+	Notifier  *notify.Notifier
+	Version   string
+	Commit    string
+	Ext       []func(*API) // extra route registrations
 }
 
 // API is the HTTP API.
@@ -99,6 +105,12 @@ func (a *API) routes() {
 	}
 	if a.Library != nil {
 		a.libraryRoutes()
+	}
+	if a.Scheduler != nil {
+		a.scheduleRoutes()
+	}
+	if a.Jobs != nil {
+		a.systemRoutes()
 	}
 
 	a.Handle("GET /tokens", a.listTokens)

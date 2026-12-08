@@ -14,8 +14,14 @@ downloaded**, including files you copied onto the server before the app existed.
   Jellyfin and friends see the files immediately.
 - **Never download twice**: a library index built from the files on disk feeds
   the downloaders' archives, and existing folders can be adopted.
+- **Schedules and notifications**: cron schedules, pinned one-click tools,
+  and a webhook (JSON or plain text, e.g. for ntfy) when jobs finish.
+- **Edit and fork tools** in the browser (form or YAML, validated live), and
+  **update yt-dlp / gallery-dl** in place when a site breaks.
 - One Go binary with an embedded SvelteKit UI, in one Docker image that ships
   yt-dlp, gallery-dl, deno, ffmpeg, exiftool, ImageMagick and libheif.
+
+![The run form of the built-in "YouTube playlist → MP3" tool](docs/images/run-form.png)
 
 > [!WARNING]
 > CiganskaTorba runs scripts on your server from a web page. That is remote
@@ -47,9 +53,10 @@ Images: `ghcr.io/mrnechev/ciganskatorba` with tags `X.Y.Z`, `X.Y`, `X`, `latest`
 | [Installation](docs/installation.md) | compose, mounts, permissions, upgrades |
 | [Configuration](docs/configuration.md) | every `CT_*` variable, toolbox updates |
 | [Built-in tools](docs/built-in-tools.md) | Instagram, YouTube and gallery-dl tools, resume |
-| [Writing tools](docs/writing-tools.md) | importing scripts, the script contract |
+| [Writing tools](docs/writing-tools.md) | importing scripts, the manifest editor, forking, the script contract |
 | [Manifest reference](docs/manifest-reference.md) | every `tool.yaml` field |
 | [Library & dedup](docs/library-and-dedup.md) | how "already downloaded" works, adopting folders |
+| [Schedules & notifications](docs/schedules-and-notifications.md) | cron schedules, tool defaults, pinned tools, webhook |
 | [Secrets & cookies](docs/secrets-and-cookies.md) | storing credentials, pushing browser cookies |
 | [API](docs/api.md) | REST + SSE endpoints |
 | [Security](docs/security.md) | threat model and hardening |

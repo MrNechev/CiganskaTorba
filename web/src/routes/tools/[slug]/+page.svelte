@@ -1,7 +1,21 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ChevronDown, ChevronRight, History, Play, Trash2, TriangleAlert } from '@lucide/svelte';
+	import {
+		CalendarClock,
+		ChevronDown,
+		ChevronRight,
+		FileCode,
+		GitFork,
+		History,
+		Play,
+		Save,
+		Star,
+		Trash2,
+		TriangleAlert
+	} from '@lucide/svelte';
+	import ForkDialog from '#lib/components/ForkDialog.svelte';
+	import ScheduleDialog from '#lib/components/ScheduleDialog.svelte';
 	import FolderField from '#lib/components/FolderField.svelte';
 	import ParamField from '#lib/components/ParamField.svelte';
 	import { ApiError, api, errorMessage } from '#lib/api.ts';
@@ -15,7 +29,9 @@
 		LibraryMatch,
 		Param,
 		PreflightResult,
-		ToolDetail
+		Schedule,
+		ToolDetail,
+		ToolSettings
 	} from '#lib/types.ts';
 
 	const slug = $derived(page.params.slug as string);
@@ -33,6 +49,11 @@
 	let loadError = $state('');
 	let preflight = $state<PreflightResult | null>(null);
 	let force = $state<string[]>([]);
+	let settings = $state<ToolSettings>({ default_out: null, dedup_scope: '', pinned: false });
+	let schedule = $state<Schedule | null>(null); // editing a schedule's parameters
+	let forkOpen = $state(false);
+	let scheduleOpen = $state(false);
+	let scheduleError = $state('');
 
 	const tool = $derived(detail?.tool);
 	const m = $derived(tool?.manifest);
@@ -49,23 +70,135 @@
 			return;
 		}
 		const man = detail.tool.manifest;
+		settings = detail.tool.settings;
 		const v: Record<string, unknown> = {};
 		for (const p of man?.params ?? []) v[p.name] = initialValue(p);
-		scope = detail.tool.default_scope;
+		scope = settings.dedup_scope || detail.tool.default_scope;
+		schedule = null;
+		redownloadMissing = false;
+		// Pre-fill: a schedule being edited, or a previous job ("run again"),
+		// otherwise the tool's saved default folder, otherwise the last run's.
 		const from = page.url.searchParams.get('from');
-		let prev: JobView | null = null;
-		if (from) {
-			prev = await api.get<JobView>(`/jobs/${from}`).catch(() => null);
+		const sched = page.url.searchParams.get('schedule');
+		let prevOut: FolderRef | null = null;
+		if (sched) {
+			schedule = await api.get<Schedule>(`/schedules/${sched}`).catch(() => null);
+			if (schedule) {
+				for (const p of man?.params ?? []) v[p.name] = formValue(p, schedule.params?.[p.name]);
+				scope = schedule.dedup_scope || scope;
+				redownloadMissing = !!schedule.options?.redownload_missing;
+				prevOut = schedule.out;
+			}
+		} else if (from) {
+			const prev = await api.get<JobView>(`/jobs/${from}`).catch(() => null);
 			if (prev) {
 				for (const p of man?.params ?? []) v[p.name] = formValue(p, prev.params?.[p.name]);
 				scope = prev.dedup_scope || scope;
+				if (prev.out) prevOut = { root: prev.out.root, rel: prev.out.base_rel };
 			}
+		} else if (settings.default_out) {
+			prevOut = settings.default_out;
 		} else {
 			const last = await api.get<JobsPage>(`/jobs?tool=${s}&per_page=1`).catch(() => null);
-			prev = last?.jobs[0] ?? null;
+			const prev = last?.jobs[0];
+			if (prev?.out) prevOut = { root: prev.out.root, rel: prev.out.base_rel };
 		}
 		values = v;
-		out = prev?.out ? { root: prev.out.root, rel: prev.out.base_rel } : null;
+		out = prevOut;
+	}
+
+	async function saveSettings(next: ToolSettings, msg: string) {
+		try {
+			settings = await api.put<ToolSettings>(`/tools/${slug}/settings`, next);
+			toast(msg, 'success');
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
+
+	function saveDefaults() {
+		saveSettings(
+			{ ...settings, default_out: out, dedup_scope: hasDedup ? scope : '' },
+			"Saved as this tool's defaults"
+		);
+	}
+
+	function togglePin() {
+		const pinned = !settings.pinned;
+		saveSettings(
+			{ ...settings, pinned },
+			pinned ? 'Pinned to the dashboard' : 'Removed from the dashboard'
+		);
+	}
+
+	function runRequest() {
+		const knownIds = new Set(known.map((i) => i.id));
+		return {
+			params: apiParams(),
+			out: m?.output ? out : null,
+			dedup_scope: hasDedup ? scope : '',
+			options: {
+				redownload_missing: redownloadMissing,
+				force: force.filter((id) => knownIds.has(id))
+			}
+		};
+	}
+
+	function showFieldErrors(err: unknown) {
+		if (err instanceof ApiError && err.fields) {
+			fields = err.fields;
+			if (Object.keys(err.fields).some((k) => advanced.some((p) => p.name === k)))
+				showAdvanced = true;
+		}
+		formError = errorMessage(err);
+	}
+
+	async function createSchedule(v: { name: string; cron: string; enabled: boolean }) {
+		scheduleError = '';
+		fields = {};
+		busy = true;
+		try {
+			const req = runRequest();
+			await api.post<Schedule>('/schedules', {
+				...v,
+				tool: slug,
+				...req,
+				options: { redownload_missing: redownloadMissing }
+			});
+			scheduleOpen = false;
+			toast('Schedule created', 'success');
+			goto('/schedules');
+		} catch (err) {
+			if (err instanceof ApiError && err.fields?.cron) scheduleError = err.fields.cron;
+			else {
+				scheduleOpen = false;
+				showFieldErrors(err);
+			}
+		} finally {
+			busy = false;
+		}
+	}
+
+	async function updateSchedule() {
+		if (!schedule) return;
+		busy = true;
+		fields = {};
+		formError = '';
+		try {
+			await api.put<Schedule>(`/schedules/${schedule.id}`, {
+				name: schedule.name,
+				cron: schedule.cron,
+				enabled: schedule.enabled,
+				...runRequest(),
+				options: { redownload_missing: redownloadMissing }
+			});
+			toast('Schedule saved', 'success');
+			goto('/schedules');
+		} catch (err) {
+			showFieldErrors(err);
+		} finally {
+			busy = false;
+		}
 	}
 
 	$effect(() => {
@@ -121,29 +254,15 @@
 	async function run(e: SubmitEvent) {
 		e.preventDefault();
 		if (!m) return;
+		if (schedule) return updateSchedule();
 		busy = true;
 		fields = {};
 		formError = '';
-		const knownIds = new Set(known.map((i) => i.id));
 		try {
-			const j = await api.post<JobView>('/jobs', {
-				tool: slug,
-				params: apiParams(),
-				out: m.output ? out : null,
-				dedup_scope: hasDedup ? scope : '',
-				options: {
-					redownload_missing: redownloadMissing,
-					force: force.filter((id) => knownIds.has(id))
-				}
-			});
+			const j = await api.post<JobView>('/jobs', { tool: slug, ...runRequest() });
 			goto(`/jobs/${j.id}`);
 		} catch (err) {
-			if (err instanceof ApiError && err.fields) {
-				fields = err.fields;
-				if (Object.keys(err.fields).some((k) => advanced.some((p) => p.name === k)))
-					showAdvanced = true;
-			}
-			formError = errorMessage(err);
+			showFieldErrors(err);
 		} finally {
 			busy = false;
 		}
@@ -174,10 +293,39 @@
 			<h1 class="h1">{tool.title}</h1>
 			<p class="text-sm text-zinc-400">{tool.description}</p>
 		</div>
-		{#if !tool.builtin}
-			<button class="btn btn-danger btn-sm" onclick={remove}><Trash2 size={14} /> Delete</button>
-		{/if}
+		<div class="flex flex-wrap gap-1">
+			<button
+				class="btn btn-sm {settings.pinned ? 'text-accent-400' : ''}"
+				onclick={togglePin}
+				aria-pressed={settings.pinned}
+				title={settings.pinned ? 'Unpin from the dashboard' : 'Pin to the dashboard'}
+			>
+				<Star size={14} fill={settings.pinned ? 'currentColor' : 'none'} />
+				{settings.pinned ? 'Pinned' : 'Pin'}
+			</button>
+			<a class="btn btn-sm" href="/tools/{tool.slug}/edit">
+				<FileCode size={14} />
+				{tool.builtin ? 'View manifest' : 'Edit manifest'}
+			</a>
+			<button class="btn btn-sm" onclick={() => (forkOpen = true)}>
+				<GitFork size={14} /> Fork
+			</button>
+			{#if !tool.builtin}
+				<button class="btn btn-danger btn-sm" onclick={remove}><Trash2 size={14} /> Delete</button>
+			{/if}
+		</div>
 	</div>
+
+	{#if schedule}
+		<div class="card mb-4 flex flex-wrap items-center gap-2 border-accent-600 p-3 text-sm">
+			<CalendarClock size={16} class="text-accent-400" />
+			<span>
+				Editing the parameters of schedule <b>{schedule.name}</b>
+				<code class="text-xs text-zinc-400">{schedule.cron}</code>. Saving doesn't start a run.
+			</span>
+			<a class="link ml-auto" href="/schedules">Back to schedules</a>
+		</div>
+	{/if}
 
 	{#if !tool.valid}
 		<div class="card mb-4 border-red-900 p-4 text-sm text-red-300">
@@ -206,6 +354,12 @@
 						</p>
 					{/if}
 					{#if fields._output}<p class="mt-1 text-xs text-red-400">{fields._output}</p>{/if}
+					{#if !schedule && out && (out.root !== settings.default_out?.root || out.rel !== settings.default_out?.rel || (hasDedup && scope !== (settings.dedup_scope || tool.default_scope)))}
+						<button type="button" class="link mt-1 text-xs" onclick={saveDefaults}>
+							<Save size={12} class="inline" /> Save folder{hasDedup ? ' and skip setting' : ''} as this
+							tool's default
+						</button>
+					{/if}
 				</div>
 			{/if}
 
@@ -291,10 +445,28 @@
 				</p>{/if}
 
 			<div class="flex items-center gap-2">
-				<button class="btn btn-primary" disabled={busy || !tool.valid}>
-					<Play size={14} />
-					{busy ? 'Starting…' : 'Run'}
-				</button>
+				{#if schedule}
+					<button class="btn btn-primary" disabled={busy || !tool.valid}>
+						<Save size={14} />
+						{busy ? 'Saving…' : 'Save schedule'}
+					</button>
+				{:else}
+					<button class="btn btn-primary" disabled={busy || !tool.valid}>
+						<Play size={14} />
+						{busy ? 'Starting…' : 'Run'}
+					</button>
+					<button
+						type="button"
+						class="btn"
+						disabled={busy || !tool.valid}
+						onclick={() => {
+							scheduleError = '';
+							scheduleOpen = true;
+						}}
+					>
+						<CalendarClock size={14} /> Schedule…
+					</button>
+				{/if}
 			</div>
 		</form>
 
@@ -349,4 +521,16 @@
 			{/if}
 		</aside>
 	</div>
+{/if}
+
+{#if tool}
+	<ForkDialog bind:open={forkOpen} {tool} />
+	<ScheduleDialog
+		bind:open={scheduleOpen}
+		title="Schedule {tool.title}"
+		name={tool.title}
+		error={scheduleError}
+		{busy}
+		onsave={createSchedule}
+	/>
 {/if}

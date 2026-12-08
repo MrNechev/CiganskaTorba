@@ -18,6 +18,8 @@ func (a *API) toolRoutes() {
 	a.Handle("POST /tools/validate", a.validateManifest)
 	a.Handle("PUT /tools/{slug}/manifest", a.saveManifest)
 	a.Handle("DELETE /tools/{slug}", a.deleteTool)
+	a.Handle("POST /tools/{slug}/fork", a.forkTool)
+	a.Handle("PUT /tools/{slug}/settings", a.putToolSettings)
 }
 
 // ToolView is a tool as returned by the API.
@@ -36,6 +38,7 @@ type ToolView struct {
 	HasURLID     bool            `json:"has_url_id"`
 	DefaultScope string          `json:"default_scope"`
 	Resumable    bool            `json:"resumable"`
+	Settings     ToolSettings    `json:"settings"`
 	Manifest     *tools.Manifest `json:"manifest,omitempty"`
 }
 
@@ -67,11 +70,14 @@ func toolView(t *tools.Tool) ToolView {
 	return v
 }
 
-func (a *API) listTools(w http.ResponseWriter, _ *http.Request) {
+func (a *API) listTools(w http.ResponseWriter, r *http.Request) {
 	list := a.Tools.List()
+	settings := a.allToolSettings(r)
 	out := make([]ToolView, 0, len(list))
 	for _, t := range list {
-		out = append(out, toolView(t))
+		v := toolView(t)
+		v.Settings = settings[t.Slug]
+		out = append(out, v)
 	}
 	WriteJSON(w, http.StatusOK, out)
 }
@@ -89,7 +95,9 @@ func (a *API) getTool(w http.ResponseWriter, r *http.Request) {
 			script = string(b)
 		}
 	}
-	WriteJSON(w, http.StatusOK, map[string]any{"tool": toolView(t), "manifest_yaml": string(raw), "script": script})
+	v := toolView(t)
+	v.Settings = a.toolSettings(r, t.Slug)
+	WriteJSON(w, http.StatusOK, map[string]any{"tool": v, "manifest_yaml": string(raw), "script": script})
 }
 
 func (a *API) importTool(w http.ResponseWriter, r *http.Request) {
@@ -169,6 +177,7 @@ func (a *API) deleteTool(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		a.Internal(w, r, err)
 	default:
+		_ = a.Store.DeleteToolSettings(r.Context(), r.PathValue("slug"))
 		w.WriteHeader(http.StatusNoContent)
 	}
 }

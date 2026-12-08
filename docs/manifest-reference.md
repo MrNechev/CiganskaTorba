@@ -11,7 +11,9 @@ entrypoint:
 
 Built-in tools live in the image under `/app/tools`. User tools (imported,
 forked or written by hand) live under `/config/tools`. Click **Reload** on the
-Tools page after editing files on disk.
+Tools page after editing files on disk, or edit the manifest in the browser
+with **Edit manifest** on the tool's page (see
+[writing tools](writing-tools.md#editing-and-forking-tools)).
 
 Manifests are validated when they are loaded. An invalid tool still shows up in
 the UI with its error message so you can fix it, but it cannot run. Check a
