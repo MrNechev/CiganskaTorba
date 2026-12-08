@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.0.1](https://github.com/MrNechev/CiganskaTorba/compare/v1.0.0...v1.0.1) (2026-12-08)
+
+
+### Bug Fixes
+
+* quickstart failed to start; reject comment values in the environment ([#11](https://github.com/MrNechev/CiganskaTorba/issues/11)) ([18d5d3e](https://github.com/MrNechev/CiganskaTorba/commit/18d5d3edce7a63e38fafd84a13a71c3cb7e57d23))
+
 ## 1.0.0 (2026-12-08)
 
 
