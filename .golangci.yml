@@ -1,0 +1,42 @@
+version: "2"
+run:
+  timeout: 5m
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - errorlint
+    - gosec
+    - misspell
+    - nilerr
+    - noctx
+    - revive
+    - unconvert
+    - usestdlibvars
+  settings:
+    gosec:
+      excludes:
+        - G104 # unhandled errors: covered by errcheck
+        - G204 # subprocess launched with variable: running tools is the product
+        - G301 # directory permissions: output folders must be group-readable
+        - G302
+        - G304 # file inclusion via variable: paths are jailed by fsroots
+        - G306
+        - G704 # SSRF taint: healthcheck and webhook URLs are configured by the operator
+    revive:
+      rules:
+        - name: exported
+          disabled: true
+        - name: package-comments
+        - name: var-naming
+          disabled: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [gosec, noctx, bodyclose]
+formatters:
+  enable:
+    - gofmt
+    - goimports

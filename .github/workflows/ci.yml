@@ -1,0 +1,94 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  go:
+    name: Go
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: gofmt
+        run: |
+          unformatted=$(gofmt -l $(git ls-files '*.go'))
+          if [ -n "$unformatted" ]; then echo "Not gofmt'ed:"; echo "$unformatted"; exit 1; fi
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+      - name: go test -race
+        run: go test -race -count=1 ./...
+      - name: Validate built-in tool manifests
+        run: go run ./cmd/ciganskatorba validate-tools tools/builtin
+
+  web:
+    name: Web
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run lint
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+
+  scripts:
+    name: Tool scripts
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: shellcheck
+        run: |
+          shopt -s globstar nullglob
+          files=(tools/builtin/**/*.sh contrib/**/*.sh)
+          if [ ${#files[@]} -gt 0 ]; then shellcheck --severity=style "${files[@]}"; fi
+      - name: Smoke tests (fake downloaders on PATH)
+        run: |
+          if [ -x tools/test/smoke.sh ]; then tools/test/smoke.sh; fi
+
+  dockerfile:
+    name: Dockerfile
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: hadolint/hadolint-action@v3.5.0
+        with:
+          dockerfile: Dockerfile
+      - uses: docker/setup-buildx-action@v4
+      - name: Build image (no push)
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          load: true
+          tags: ciganskatorba:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Container smoke test
+        run: |
+          docker run -d --name ct -e CT_PASSWORD=ci -p 8080:8080 ciganskatorba:ci
+          for i in $(seq 1 30); do curl -fsS http://localhost:8080/healthz && break; sleep 1; done
+          curl -fsS http://localhost:8080/api/v1/version
+          docker exec ct sh -c 'yt-dlp --version && gallery-dl --version && deno --version && ffmpeg -version | head -1 && exiftool -ver'
+          docker logs ct
+          docker rm -f ct

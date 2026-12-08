@@ -1,0 +1,3 @@
+ignored:
+  - DL3008 # apt package pins: Debian security updates come with the base image
+  - DL3013 # pip versions are pinned in toolbox/requirements.txt

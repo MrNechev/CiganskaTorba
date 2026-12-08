@@ -1,0 +1,9 @@
+.git
+**/node_modules
+web/.svelte-kit
+web/build
+deploy/config
+deploy/.env
+*.db
+*.log
+CiganskaTorba-SPEC.md

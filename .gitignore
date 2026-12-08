@@ -1,0 +1,14 @@
+/bin/
+/dist/
+/deploy/config/
+/deploy/.env
+/deploy/docker-compose.yml
+/dev/
+*.db
+*.db-wal
+*.db-shm
+*.log
+coverage.out
+.idea/
+.vscode/
+.DS_Store
