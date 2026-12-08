@@ -6,7 +6,7 @@
 	import JobTable from '#lib/components/JobTable.svelte';
 	import { api, errorMessage } from '#lib/api.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import { formatBytes, timeAgo } from '#lib/format.ts';
+	import { formatBytes, plural, timeAgo } from '#lib/format.ts';
 	import { onJobEvent } from '#lib/events.svelte.ts';
 	import type {
 		JobStatusEvent,
@@ -197,10 +197,11 @@
 			<a class="flex items-start gap-2 text-sm hover:text-zinc-100" href="/library">
 				<Library size={16} class="mt-0.5 text-accent-400" />
 				<span>
-					<span class="font-medium">{library.items.toLocaleString()} items</span>
+					<span class="font-medium">{plural(library.items, 'item')}</span>
 					<span class="text-zinc-500">
-						in {library.folders} folder{library.folders === 1 ? '' : 's'} · {library.files.toLocaleString()}
-						files, {formatBytes(library.bytes)}
+						in {plural(library.folders, 'folder')} · {plural(library.files, 'file')}, {formatBytes(
+							library.bytes
+						)}
 					</span>
 					{#if Object.keys(library.by_platform).length}
 						<span class="block text-xs text-zinc-500">

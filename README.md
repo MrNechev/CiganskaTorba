@@ -21,6 +21,8 @@ downloaded**, including files you copied onto the server before the app existed.
 - One Go binary with an embedded SvelteKit UI, in one Docker image that ships
   yt-dlp, gallery-dl, deno, ffmpeg, exiftool, ImageMagick and libheif.
 
+![The run form of the built-in "YouTube playlist → MP3" tool](docs/images/run-form.png)
+
 > [!WARNING]
 > CiganskaTorba runs scripts on your server from a web page. That is remote
 > code execution **as a feature**. Keep it on your LAN or tailnet and **never
