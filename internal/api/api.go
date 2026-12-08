@@ -16,6 +16,7 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/config"
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
+	"github.com/MrNechev/CiganskaTorba/internal/library"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
 	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
@@ -38,6 +39,7 @@ type Deps struct {
 	Runner  *runner.Runner
 	Hub     *runner.Hub
 	Secrets *secrets.Service
+	Library *library.Service
 	Version string
 	Commit  string
 	Ext     []func(*API) // extra route registrations
@@ -94,6 +96,9 @@ func (a *API) routes() {
 	}
 	if a.Secrets != nil {
 		a.secretRoutes()
+	}
+	if a.Library != nil {
+		a.libraryRoutes()
 	}
 
 	a.Handle("GET /tokens", a.listTokens)

@@ -1,14 +1,22 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
-	import { ChevronDown, ChevronRight, Play, Trash2, TriangleAlert } from '@lucide/svelte';
+	import { ChevronDown, ChevronRight, History, Play, Trash2, TriangleAlert } from '@lucide/svelte';
 	import FolderField from '#lib/components/FolderField.svelte';
 	import ParamField from '#lib/components/ParamField.svelte';
 	import { ApiError, api, errorMessage } from '#lib/api.ts';
-	import { paragraphs } from '#lib/format.ts';
+	import { formatDateTime, paragraphs } from '#lib/format.ts';
 	import { apiValue, formValue, initialValue } from '#lib/params.ts';
 	import { toast } from '#lib/toast.svelte.ts';
-	import type { FolderRef, JobView, JobsPage, Param, ToolDetail } from '#lib/types.ts';
+	import type {
+		FolderRef,
+		JobView,
+		JobsPage,
+		LibraryMatch,
+		Param,
+		PreflightResult,
+		ToolDetail
+	} from '#lib/types.ts';
 
 	const slug = $derived(page.params.slug as string);
 
@@ -23,6 +31,8 @@
 	let showAdvanced = $state(false);
 	let showScript = $state(false);
 	let loadError = $state('');
+	let preflight = $state<PreflightResult | null>(null);
+	let force = $state<string[]>([]);
 
 	const tool = $derived(detail?.tool);
 	const m = $derived(tool?.manifest);
@@ -62,24 +72,69 @@
 		load(slug);
 	});
 
+	function apiParams(): Record<string, unknown> {
+		const params: Record<string, unknown> = {};
+		for (const p of m?.params ?? []) {
+			const v = apiValue(p, values[p.name]);
+			if (v !== undefined) params[p.name] = v;
+		}
+		return params;
+	}
+
+	// Pre-flight: which of the URLs typed into the form are already in the
+	// library (in the chosen dedup scope). Debounced; stale answers dropped.
+	let preflightSeq = 0;
+	$effect(() => {
+		if (!tool?.has_url_id || !m) {
+			preflight = null;
+			return;
+		}
+		const body = {
+			params: apiParams(),
+			out: m.output ? out : null,
+			dedup_scope: hasDedup ? scope : '',
+			options: { redownload_missing: redownloadMissing }
+		};
+		const seq = ++preflightSeq;
+		const timer = setTimeout(async () => {
+			try {
+				const r = await api.post<PreflightResult>(`/tools/${slug}/preflight`, body);
+				if (seq === preflightSeq) preflight = r;
+			} catch {
+				// informational only
+			}
+		}, 400);
+		return () => clearTimeout(timer);
+	});
+	const known = $derived((preflight?.items ?? []).filter((i) => i.matches.length > 0));
+
+	function toggleForce(id: string, on: boolean) {
+		force = on ? [...force, id] : force.filter((x) => x !== id);
+	}
+
+	function matchText(mt: LibraryMatch): string {
+		const when = formatDateTime(mt.seen_at);
+		if (mt.source === 'archive') return `${when} → recorded in the archive of ${mt.display}`;
+		return `${when} → ${mt.display}${mt.state === 'missing' ? ' (deleted since)' : ''}`;
+	}
+
 	async function run(e: SubmitEvent) {
 		e.preventDefault();
 		if (!m) return;
 		busy = true;
 		fields = {};
 		formError = '';
-		const params: Record<string, unknown> = {};
-		for (const p of m.params) {
-			const v = apiValue(p, values[p.name]);
-			if (v !== undefined) params[p.name] = v;
-		}
+		const knownIds = new Set(known.map((i) => i.id));
 		try {
 			const j = await api.post<JobView>('/jobs', {
 				tool: slug,
-				params,
+				params: apiParams(),
 				out: m.output ? out : null,
 				dedup_scope: hasDedup ? scope : '',
-				options: { redownload_missing: redownloadMissing }
+				options: {
+					redownload_missing: redownloadMissing,
+					force: force.filter((id) => knownIds.has(id))
+				}
 			});
 			goto(`/jobs/${j.id}`);
 		} catch (err) {
@@ -169,6 +224,42 @@
 						<input type="checkbox" class="rounded" bind:checked={redownloadMissing} />
 						Re-download files I deleted
 					</label>
+				</div>
+			{/if}
+
+			{#if known.length && preflight}
+				<div class="rounded-md border border-amber-900 bg-amber-950/30 p-3 text-sm">
+					<p class="mb-1 flex items-center gap-1 font-medium text-amber-200">
+						<History size={14} />
+						{#if preflight.will_skip}
+							Already downloaded: {known.length === 1 ? 'it' : 'these'} will be skipped
+						{:else}
+							Already downloaded (skipping is off, so {known.length === 1 ? 'it' : 'they'} will be downloaded
+							again)
+						{/if}
+					</p>
+					<ul class="flex flex-col gap-1.5">
+						{#each known as it (it.id)}
+							<li class="flex flex-wrap items-baseline gap-x-3">
+								<span class="font-mono text-xs text-zinc-300">{it.id}</span>
+								<span class="min-w-0 flex-1 text-xs break-all text-zinc-400">
+									{matchText(it.matches[0])}{#if it.matches.length > 1}
+										<span class="text-zinc-500"> (+{it.matches.length - 1} more)</span>{/if}
+								</span>
+								{#if preflight.will_skip}
+									<label class="flex items-center gap-1 text-xs whitespace-nowrap">
+										<input
+											type="checkbox"
+											class="rounded"
+											checked={force.includes(it.id)}
+											onchange={(e) => toggleForce(it.id, e.currentTarget.checked)}
+										/>
+										download anyway
+									</label>
+								{/if}
+							</li>
+						{/each}
+					</ul>
 				</div>
 			{/if}
 

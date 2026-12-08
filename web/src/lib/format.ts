@@ -49,3 +49,8 @@ export function paragraphs(text: string): string[] {
 		.map((p) => p.replace(/\s*\n\s*/g, ' ').trim())
 		.filter(Boolean);
 }
+
+/** "1 file", "3 files"; the plural defaults to singular + "s". */
+export function plural(n: number, singular: string, pluralForm = singular + 's'): string {
+	return `${n.toLocaleString()} ${n === 1 ? singular : pluralForm}`;
+}

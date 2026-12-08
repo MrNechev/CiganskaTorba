@@ -216,3 +216,126 @@ export interface ApiToken {
 	created_at: string;
 	last_used_at: string | null;
 }
+
+export interface LibraryFolderCounts {
+	present: number;
+	missing: number;
+	forgotten: number;
+	unrecognised: number;
+	archive_entries: number;
+	legacy_entries: number;
+}
+
+export interface LibraryFolder {
+	id: number;
+	root: string;
+	rel: string;
+	tool: string;
+	tool_title: string;
+	platform: string;
+	recursive: boolean;
+	auto_linked: boolean;
+	created_at: string;
+	last_scan_at: string | null;
+	last_scan_ms: number | null;
+	last_scan_error: string;
+	counts: LibraryFolderCounts;
+}
+
+export interface ScanResult {
+	files: number;
+	new: number;
+	changed: number;
+	missing: number;
+	unrecognised: number;
+	duration_ms: number;
+}
+
+export interface AdoptSample {
+	path: string;
+	id?: string;
+	part?: number;
+}
+
+export interface AdoptToolMatch {
+	tool: string;
+	title: string;
+	platform: string;
+	recognised: number;
+	samples: AdoptSample[];
+}
+
+export interface LegacyArchive {
+	path: string;
+	kind: 'yt-dlp' | 'gallery-dl';
+	entries: number;
+	mappable: number;
+}
+
+export interface AdoptPreview {
+	root: string;
+	rel: string;
+	tool: string;
+	total: number;
+	recognised: number;
+	unrecognised: number;
+	samples: AdoptSample[];
+	unrecognised_samples: AdoptSample[];
+	tools: AdoptToolMatch[];
+	archives: LegacyArchive[];
+	existing_folder_id?: number;
+}
+
+export interface AdoptResult {
+	folder: LibraryFolder;
+	scan: ScanResult;
+	archive_entries_imported: number;
+	legacy_entries_stored: number;
+}
+
+export interface LibraryMatch {
+	id: string;
+	part: number;
+	root: string;
+	path: string;
+	state: 'present' | 'missing';
+	source: 'file' | 'archive';
+	seen_at: string;
+	job_id?: number;
+	display: string;
+}
+
+export interface LibraryItemFile {
+	part: number;
+	root: string;
+	path: string;
+	display: string;
+	state: string;
+	source: 'file' | 'archive';
+	size?: number;
+	seen_at: string;
+	job_id?: number;
+}
+
+export interface LibraryItem {
+	platform: string;
+	id: string;
+	files: LibraryItemFile[];
+}
+
+export interface LibraryStats {
+	folders: number;
+	items: number;
+	by_platform: Record<string, number>;
+	files: number;
+	missing: number;
+	unrecognised: number;
+	bytes: number;
+}
+
+export interface PreflightResult {
+	supported: boolean;
+	scope: string;
+	will_skip: boolean;
+	items: { url: string; id: string; matches: LibraryMatch[] }[];
+}

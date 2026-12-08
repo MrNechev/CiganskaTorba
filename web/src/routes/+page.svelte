@@ -1,13 +1,15 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { HardDrive, Lock, TriangleAlert } from '@lucide/svelte';
+	import { HardDrive, Library, Lock, TriangleAlert } from '@lucide/svelte';
 	import JobTable from '#lib/components/JobTable.svelte';
 	import { api } from '#lib/api.ts';
+	import { formatBytes } from '#lib/format.ts';
 	import { onJobEvent } from '#lib/events.svelte.ts';
 	import type {
 		JobStatusEvent,
 		JobView,
 		JobsPage,
+		LibraryStats,
 		Progress,
 		Root,
 		SecretView,
@@ -19,6 +21,7 @@
 	let recent = $state<JobView[]>([]);
 	let invalidTools = $state<ToolView[]>([]);
 	let secretIssues = $state<SecretView[]>([]);
+	let library = $state<LibraryStats | null>(null);
 
 	async function loadJobs() {
 		const [a, r] = await Promise.all([
@@ -43,6 +46,10 @@
 							(s.status === 'missing' && s.used_by.some((u) => u.required))
 					))
 			)
+			.catch(() => {});
+		api
+			.get<LibraryStats>('/library/stats')
+			.then((s) => (library = s))
 			.catch(() => {});
 		loadJobs();
 	});
@@ -123,6 +130,26 @@
 				<li class="text-sm text-zinc-500">No roots mounted under /data.</li>
 			{/each}
 		</ul>
+		{#if library}
+			<h2 class="h2 mt-5 mb-2">Library</h2>
+			<a class="flex items-start gap-2 text-sm hover:text-zinc-100" href="/library">
+				<Library size={16} class="mt-0.5 text-accent-400" />
+				<span>
+					<span class="font-medium">{library.items.toLocaleString()} items</span>
+					<span class="text-zinc-500">
+						in {library.folders} folder{library.folders === 1 ? '' : 's'} · {library.files.toLocaleString()}
+						files, {formatBytes(library.bytes)}
+					</span>
+					{#if Object.keys(library.by_platform).length}
+						<span class="block text-xs text-zinc-500">
+							{Object.entries(library.by_platform)
+								.map(([p, n]) => `${n.toLocaleString()} ${p}`)
+								.join(' · ')}
+						</span>
+					{/if}
+				</span>
+			</a>
+		{/if}
 	</section>
 	<section class="card p-4 lg:col-span-3">
 		<div class="mb-2 flex items-center">

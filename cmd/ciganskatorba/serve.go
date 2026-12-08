@@ -14,6 +14,7 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/config"
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
 	"github.com/MrNechev/CiganskaTorba/internal/jobs"
+	"github.com/MrNechev/CiganskaTorba/internal/library"
 	"github.com/MrNechev/CiganskaTorba/internal/runner"
 	"github.com/MrNechev/CiganskaTorba/internal/secrets"
 	"github.com/MrNechev/CiganskaTorba/internal/server"
@@ -79,12 +80,15 @@ func serve(ctx context.Context, stderr io.Writer) error {
 		return err
 	}
 
+	lib := library.New(st, roots, registry, logger)
+	go lib.Run(ctx, cfg.ScanInterval)
+
 	hub := runner.NewHub()
 	run := runner.New(runner.Options{
 		Store: st, Tools: registry, Roots: roots, Hub: hub, Logger: logger,
 		LogsDir: cfg.LogsDir(), WorkRoot: cfg.WorkDir, MaxConcurrent: cfg.MaxConcurrentJobs,
 		BaseEnv: func() []string { return toolEnv(cfg) },
-		Hooks:   []runner.Hook{&secrets.Hook{Secrets: secretSvc, Logger: logger}},
+		Hooks:   []runner.Hook{&secrets.Hook{Secrets: secretSvc, Logger: logger}, &library.Hook{Library: lib}},
 	})
 	jobSvc := &jobs.Service{Store: st, Tools: registry, Roots: roots, Runner: run, Hub: hub, Secrets: secretSvc}
 	runnerDone := make(chan struct{})
@@ -93,7 +97,7 @@ func serve(ctx context.Context, stderr io.Writer) error {
 
 	a := api.New(api.Deps{
 		Config: cfg, Logger: logger, Store: st, Auth: authSvc, Roots: roots,
-		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub, Secrets: secretSvc,
+		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub, Secrets: secretSvc, Library: lib,
 		Version: version, Commit: commit,
 	})
 
