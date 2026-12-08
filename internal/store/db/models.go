@@ -54,6 +54,53 @@ type JobFile struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+type LegacyArchiveEntry struct {
+	FolderID int64  `json:"folder_id"`
+	Source   string `json:"source"`
+	Entry    string `json:"entry"`
+}
+
+type LibraryFile struct {
+	ID          int64  `json:"id"`
+	FolderID    int64  `json:"folder_id"`
+	Root        string `json:"root"`
+	Path        string `json:"path"`
+	Size        int64  `json:"size"`
+	Mtime       int64  `json:"mtime"`
+	State       string `json:"state"`
+	Platform    string `json:"platform"`
+	ItemID      string `json:"item_id"`
+	Part        int64  `json:"part"`
+	JobID       *int64 `json:"job_id"`
+	FirstSeenAt int64  `json:"first_seen_at"`
+	LastSeenAt  int64  `json:"last_seen_at"`
+}
+
+type LibraryFolder struct {
+	ID            int64  `json:"id"`
+	Root          string `json:"root"`
+	Rel           string `json:"rel"`
+	ToolSlug      string `json:"tool_slug"`
+	Recursive     int64  `json:"recursive"`
+	AutoLinked    int64  `json:"auto_linked"`
+	CreatedAt     int64  `json:"created_at"`
+	LastScanAt    *int64 `json:"last_scan_at"`
+	LastScanMs    *int64 `json:"last_scan_ms"`
+	LastScanError string `json:"last_scan_error"`
+}
+
+type LibraryMark struct {
+	Root      string `json:"root"`
+	Dir       string `json:"dir"`
+	FolderID  int64  `json:"folder_id"`
+	Platform  string `json:"platform"`
+	ItemID    string `json:"item_id"`
+	Part      int64  `json:"part"`
+	Source    string `json:"source"`
+	JobID     *int64 `json:"job_id"`
+	CreatedAt int64  `json:"created_at"`
+}
+
 type LoginAttempt struct {
 	Ip string `json:"ip"`
 	At int64  `json:"at"`
