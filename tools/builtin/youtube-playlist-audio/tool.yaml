@@ -1,0 +1,40 @@
+schema: 1
+slug: youtube-playlist-audio
+title: YouTube playlist → MP3
+description: Download a whole playlist as MP3 with thumbnail and metadata.
+help: |
+  Each playlist gets its own folder: "<playlist>/<title> [<video id>].mp3".
+  Older downloads named without the [id] are recognised through their
+  archive.txt (adopt the folder on the Library page).
+  Unavailable videos are skipped (yt-dlp -i).
+category: YouTube
+icon: music
+entrypoint: run.sh
+lane: youtube
+secrets:
+  - name: youtube_cookies
+    type: file
+    required: false
+    help: Optional Netscape cookies.txt for youtube.com (private playlists).
+params:
+  - name: urls
+    type: urls
+    label: Playlist URLs
+    help: One per line.
+    required: true
+    placeholder: https://www.youtube.com/playlist?list=...
+  - name: extra_args
+    type: args
+    label: Extra yt-dlp arguments
+    advanced: true
+output:
+  required: true
+library:
+  platform: youtube
+  filename_id: '\[(?P<id>[A-Za-z0-9_-]{11})\]\.[A-Za-z0-9]+$'
+  url_id: '(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)(?P<id>[A-Za-z0-9_-]{11})'
+  archive:
+    yt-dlp: 'youtube {id}'
+dedup:
+  default_scope: folder
+  archives: [yt-dlp]

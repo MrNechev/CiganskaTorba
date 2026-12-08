@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDuration } from './format';
+import { formatBytes, formatDuration, paragraphs } from './format';
 
 describe('formatBytes', () => {
 	it('formats sizes', () => {
@@ -15,5 +15,14 @@ describe('formatDuration', () => {
 		expect(formatDuration(5000)).toBe('5s');
 		expect(formatDuration(65000)).toBe('1m 5s');
 		expect(formatDuration(3723000)).toBe('1h 2m 3s');
+	});
+});
+
+describe('paragraphs', () => {
+	it('joins soft-wrapped lines and splits on blank lines', () => {
+		expect(paragraphs('one\ntwo\n\nthree\n  \nfour\n')).toEqual(['one two', 'three', 'four']);
+	});
+	it('drops empty input', () => {
+		expect(paragraphs('\n\n')).toEqual([]);
 	});
 });

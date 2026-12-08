@@ -15,7 +15,10 @@ import (
 	"github.com/MrNechev/CiganskaTorba/internal/auth"
 	"github.com/MrNechev/CiganskaTorba/internal/config"
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
+	"github.com/MrNechev/CiganskaTorba/internal/jobs"
+	"github.com/MrNechev/CiganskaTorba/internal/runner"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
+	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
 
 // SessionCookie is the name of the session cookie.
@@ -29,6 +32,10 @@ type Deps struct {
 	Store   *store.Store
 	Auth    *auth.Service
 	Roots   *fsroots.Roots
+	Tools   *tools.Registry
+	Jobs    *jobs.Service
+	Runner  *runner.Runner
+	Hub     *runner.Hub
 	Version string
 	Commit  string
 	Ext     []func(*API) // extra route registrations
@@ -76,6 +83,13 @@ func (a *API) routes() {
 	a.Handle("GET /fs/browse", a.browse)
 	a.Handle("POST /fs/mkdir", a.mkdir)
 	a.Handle("POST /fs/resolve", a.resolvePath)
+
+	if a.Tools != nil {
+		a.toolRoutes()
+	}
+	if a.Jobs != nil {
+		a.jobRoutes()
+	}
 
 	a.Handle("GET /bookmarks", a.listBookmarks)
 	a.Handle("POST /bookmarks", a.createBookmark)

@@ -22,6 +22,7 @@ linters:
         - G302
         - G304 # file inclusion via variable: paths are jailed by fsroots
         - G306
+        - G703 # path traversal taint: paths are jailed by fsroots / tool registry
         - G704 # SSRF taint: healthcheck and webhook URLs are configured by the operator
     revive:
       rules:
@@ -35,7 +36,7 @@ linters:
       - std-error-handling
     rules:
       - path: _test\.go
-        linters: [gosec, noctx, bodyclose, usestdlibvars]
+        linters: [gosec, noctx, bodyclose, usestdlibvars, errorlint]
 formatters:
   enable:
     - gofmt

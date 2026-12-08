@@ -21,3 +21,31 @@ export function formatDuration(ms: number): string {
 	if (m) return `${m}m ${sec}s`;
 	return `${sec}s`;
 }
+
+/** Relative time like "3 min ago". */
+export function timeAgo(iso: string | null | undefined, now = Date.now()): string {
+	if (!iso) return '—';
+	const d = (now - new Date(iso).getTime()) / 1000;
+	if (d < 45) return 'just now';
+	if (d < 3600) return `${Math.round(d / 60)} min ago`;
+	if (d < 86400) return `${Math.round(d / 3600)} h ago`;
+	if (d < 86400 * 30) return `${Math.round(d / 86400)} d ago`;
+	return new Date(iso).toLocaleDateString();
+}
+
+export function formatDateTime(iso: string | null | undefined): string {
+	if (!iso) return '—';
+	return new Date(iso).toLocaleString();
+}
+
+export function isActive(status: string): boolean {
+	return status === 'queued' || status === 'running';
+}
+
+/** Split help text into paragraphs: blank lines separate paragraphs, single newlines are soft wraps. */
+export function paragraphs(text: string): string[] {
+	return text
+		.split(/\n\s*\n/)
+		.map((p) => p.replace(/\s*\n\s*/g, ' ').trim())
+		.filter(Boolean);
+}

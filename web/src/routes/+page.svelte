@@ -1,29 +1,99 @@
 <script lang="ts">
-	import { HardDrive, Lock } from '@lucide/svelte';
+	import { onDestroy } from 'svelte';
+	import { HardDrive, Lock, TriangleAlert } from '@lucide/svelte';
+	import JobTable from '#lib/components/JobTable.svelte';
 	import { api } from '#lib/api.ts';
-	import type { Root } from '#lib/types.ts';
+	import { onJobEvent } from '#lib/events.svelte.ts';
+	import type { JobStatusEvent, JobView, JobsPage, Progress, Root, ToolView } from '#lib/types.ts';
 
 	let roots = $state<Root[]>([]);
+	let active = $state<JobView[]>([]);
+	let recent = $state<JobView[]>([]);
+	let invalidTools = $state<ToolView[]>([]);
+
+	async function loadJobs() {
+		const [a, r] = await Promise.all([
+			api.get<JobsPage>('/jobs?status=queued,running&per_page=50'),
+			api.get<JobsPage>('/jobs?per_page=10')
+		]);
+		active = a.jobs;
+		recent = r.jobs;
+	}
+
 	$effect(() => {
 		api.get<{ roots: Root[] }>('/roots').then((r) => (roots = r.roots));
+		api.get<ToolView[]>('/tools').then((t) => (invalidTools = t.filter((x) => !x.valid)));
+		loadJobs();
 	});
+
+	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+	const off = onJobEvent((ev) => {
+		if (ev.type === 'progress') {
+			const p = ev.data as Progress;
+			active = active.map((j) => (j.id === ev.job_id ? { ...j, progress: p } : j));
+			return;
+		}
+		if (ev.type === 'status') {
+			const s = ev.data as JobStatusEvent;
+			const known = active.some((j) => j.id === s.id);
+			active = active.map((j) => (j.id === s.id ? { ...j, status: s.status } : j));
+			if (!known || s.status !== 'running') {
+				if (reloadTimer) clearTimeout(reloadTimer);
+				reloadTimer = setTimeout(loadJobs, 300);
+			}
+		}
+	});
+	onDestroy(off);
 </script>
 
 <svelte:head><title>Dashboard · CiganskaTorba</title></svelte:head>
 
 <h1 class="h1 mb-4">Dashboard</h1>
-<section class="card p-4">
-	<h2 class="h2 mb-3">Roots</h2>
-	<ul class="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-		{#each roots as r (r.name)}
-			<li class="flex items-center gap-2 rounded border border-zinc-800 px-3 py-2 text-sm">
-				<HardDrive size={16} class="text-accent-400" />
-				<span class="font-medium">{r.name}</span>
-				<span class="truncate font-mono text-xs text-zinc-500">{r.path}</span>
-				{#if !r.writable}<Lock size={12} class="ml-auto text-zinc-500" />{/if}
-			</li>
+
+{#if invalidTools.length}
+	<section class="card mb-4 border-amber-900 p-4 text-sm">
+		<h2 class="mb-1 flex items-center gap-1 font-medium text-amber-300">
+			<TriangleAlert size={14} /> Warnings
+		</h2>
+		<ul class="list-inside list-disc text-zinc-400">
+			{#each invalidTools as t (t.slug)}
+				<li><a class="link" href="/tools/{t.slug}">{t.slug}</a> is invalid: {t.error}</li>
+			{/each}
+		</ul>
+	</section>
+{/if}
+
+<div class="grid gap-4 lg:grid-cols-3">
+	<section class="card p-4 lg:col-span-2">
+		<h2 class="h2 mb-2">Running & queued</h2>
+		{#if active.length}
+			<JobTable jobs={active} compact />
 		{:else}
-			<li class="text-sm text-zinc-500">No roots mounted under /data.</li>
-		{/each}
-	</ul>
-</section>
+			<p class="text-sm text-zinc-500">
+				Nothing running. <a class="link" href="/tools">Run a tool</a>.
+			</p>
+		{/if}
+	</section>
+	<section class="card p-4">
+		<h2 class="h2 mb-3">Roots</h2>
+		<ul class="flex flex-col gap-2">
+			{#each roots as r (r.name)}
+				<li class="flex items-center gap-2 text-sm">
+					<HardDrive size={16} class="text-accent-400" />
+					<span class="font-medium">{r.name}</span>
+					<span class="truncate font-mono text-xs text-zinc-500">{r.path}</span>
+					{#if !r.writable}<Lock size={12} class="ml-auto text-zinc-500" />{/if}
+				</li>
+			{:else}
+				<li class="text-sm text-zinc-500">No roots mounted under /data.</li>
+			{/each}
+		</ul>
+	</section>
+	<section class="card p-4 lg:col-span-3">
+		<div class="mb-2 flex items-center">
+			<h2 class="h2 mr-auto">Recent jobs</h2>
+			<a class="link text-sm" href="/jobs">All history →</a>
+		</div>
+		<JobTable jobs={recent} />
+	</section>
+</div>
