@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { AlertTriangle, FileUp, RefreshCw, Search } from '@lucide/svelte';
+	import { AlertTriangle, FileUp, RefreshCw, Search, Star } from '@lucide/svelte';
 	import ImportDialog from '#lib/components/ImportDialog.svelte';
 	import { api, errorMessage } from '#lib/api.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -77,7 +77,14 @@
 					class="card block p-4 transition hover:border-zinc-600 {t.valid ? '' : 'border-red-900'}"
 				>
 					<div class="flex items-start gap-2">
-						<h3 class="font-medium text-zinc-100">{t.title}</h3>
+						<h3 class="font-medium text-zinc-100">
+							{t.title}{#if t.settings?.pinned}<Star
+									size={12}
+									class="ml-1 inline text-accent-400"
+									fill="currentColor"
+									aria-label="pinned"
+								/>{/if}
+						</h3>
 						{#if !t.builtin}<span class="badge ml-auto bg-zinc-800 text-zinc-400">user</span>{/if}
 					</div>
 					<p class="mt-1 line-clamp-2 text-sm text-zinc-400">{t.description}</p>

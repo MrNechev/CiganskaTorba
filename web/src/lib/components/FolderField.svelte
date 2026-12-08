@@ -9,14 +9,21 @@
 		requireWritable = false,
 		placeholder = 'Choose a folder…',
 		id = undefined,
-		clearable = true
+		clearable = true,
+		onchange
 	}: {
 		value?: FolderRef | null;
 		requireWritable?: boolean;
 		placeholder?: string;
 		id?: string;
 		clearable?: boolean;
+		onchange?: (v: FolderRef | null) => void;
 	} = $props();
+
+	function set(v: FolderRef | null) {
+		value = v;
+		onchange?.(v);
+	}
 
 	let open = $state(false);
 </script>
@@ -36,7 +43,7 @@
 		{/if}
 	</button>
 	{#if value && clearable}
-		<button type="button" class="btn btn-ghost" aria-label="Clear" onclick={() => (value = null)}>
+		<button type="button" class="btn btn-ghost" aria-label="Clear" onclick={() => set(null)}>
 			<X size={14} />
 		</button>
 	{/if}
@@ -46,5 +53,5 @@
 	bind:open
 	{value}
 	{requireWritable}
-	onselect={(f) => (value = { root: f.root, rel: f.rel })}
+	onselect={(f) => set({ root: f.root, rel: f.rel })}
 />

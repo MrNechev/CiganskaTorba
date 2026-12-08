@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
 	import {
+		CalendarClock,
 		History,
 		LayoutDashboard,
 		Library,
@@ -25,6 +26,7 @@
 		{ href: '/', label: 'Dashboard', icon: LayoutDashboard },
 		{ href: '/tools', label: 'Tools', icon: Wrench },
 		{ href: '/jobs', label: 'History', icon: History },
+		{ href: '/schedules', label: 'Schedules', icon: CalendarClock },
 		{ href: '/library', label: 'Library', icon: Library },
 		{ href: '/secrets', label: 'Secrets', icon: KeyRound },
 		{ href: '/settings', label: 'Settings', icon: Settings }

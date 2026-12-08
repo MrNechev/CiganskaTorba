@@ -133,6 +133,8 @@
 					</dd>{/if}
 				{#if job.parent_job_id}<dt class="text-zinc-500">From job</dt>
 					<dd><a class="link" href="/jobs/{job.parent_job_id}">#{job.parent_job_id}</a></dd>{/if}
+				{#if job.schedule_id}<dt class="text-zinc-500">Schedule</dt>
+					<dd><a class="link" href="/schedules">#{job.schedule_id}</a></dd>{/if}
 				{#if job.resume_token}<dt class="text-zinc-500">Resume token</dt>
 					<dd class="font-mono text-xs break-all">{job.resume_token}</dd>{/if}
 			</dl>

@@ -121,7 +121,14 @@ export interface ToolView {
 	has_url_id: boolean;
 	default_scope: string;
 	resumable: boolean;
+	settings: ToolSettings;
 	manifest?: Manifest;
+}
+
+export interface ToolSettings {
+	default_out: FolderRef | null;
+	dedup_scope: string;
+	pinned: boolean;
 }
 
 export interface ToolDetail {
@@ -155,6 +162,7 @@ export interface JobView {
 	out: { root: string; base_rel: string; rel: string; path: string } | null;
 	trigger: string;
 	parent_job_id: number | null;
+	schedule_id: number | null;
 	dedup_scope: string;
 	options: { redownload_missing?: boolean; force?: string[] };
 	progress: Progress;
@@ -338,4 +346,48 @@ export interface PreflightResult {
 	scope: string;
 	will_skip: boolean;
 	items: { url: string; id: string; matches: LibraryMatch[] }[];
+}
+
+export interface Schedule {
+	id: number;
+	name: string;
+	tool: string;
+	tool_title: string;
+	cron: string;
+	params: Record<string, unknown>;
+	out: FolderRef | null;
+	dedup_scope: string;
+	options: { redownload_missing?: boolean; force?: string[] };
+	enabled: boolean;
+	created_at: string;
+	updated_at: string;
+	next_run_at: string | null;
+	last_run_at: string | null;
+	last_run_job_id: number | null;
+	last_run_status?: JobStatus;
+	last_error: string;
+}
+
+export interface ToolboxPackage {
+	name: string;
+	image: string;
+	overlay: string;
+	active: string;
+}
+
+export interface ToolboxView {
+	overlay_dir: string;
+	overlay: boolean;
+	packages: ToolboxPackage[];
+	programs: { name: string; version: string }[];
+	update_tool: string;
+	last_update: JobView | null;
+	updating: boolean;
+}
+
+export interface WebhookSettings {
+	url: string;
+	events: 'all' | 'failures';
+	format: 'json' | 'text';
+	base_url: string;
 }

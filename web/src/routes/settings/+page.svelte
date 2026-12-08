@@ -1,6 +1,9 @@
 <script lang="ts">
 	import { Copy, KeyRound, Plus, Star, Trash2 } from '@lucide/svelte';
 	import FolderPicker from '#lib/components/FolderPicker.svelte';
+	import ToolDefaults from '#lib/components/settings/ToolDefaults.svelte';
+	import ToolboxSettings from '#lib/components/settings/ToolboxSettings.svelte';
+	import WebhookSettings from '#lib/components/settings/WebhookSettings.svelte';
 	import { api, errorMessage } from '#lib/api.ts';
 	import { displayPath } from '#lib/paths.ts';
 	import { toast } from '#lib/toast.svelte.ts';
@@ -162,5 +165,9 @@
 		{/each}
 	</ul>
 </section>
+
+<ToolDefaults />
+<ToolboxSettings />
+<WebhookSettings />
 
 <FolderPicker bind:open={pickerOpen} title="Bookmark a folder" onselect={add} />

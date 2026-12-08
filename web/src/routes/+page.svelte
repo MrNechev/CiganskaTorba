@@ -1,9 +1,12 @@
 <script lang="ts">
 	import { onDestroy } from 'svelte';
-	import { HardDrive, Library, Lock, TriangleAlert } from '@lucide/svelte';
+	import { HardDrive, Library, Lock, Play, Star, TriangleAlert } from '@lucide/svelte';
+	import { goto } from '$app/navigation';
+	import StatusBadge from '#lib/components/StatusBadge.svelte';
 	import JobTable from '#lib/components/JobTable.svelte';
-	import { api } from '#lib/api.ts';
-	import { formatBytes } from '#lib/format.ts';
+	import { api, errorMessage } from '#lib/api.ts';
+	import { toast } from '#lib/toast.svelte.ts';
+	import { formatBytes, timeAgo } from '#lib/format.ts';
 	import { onJobEvent } from '#lib/events.svelte.ts';
 	import type {
 		JobStatusEvent,
@@ -22,6 +25,31 @@
 	let invalidTools = $state<ToolView[]>([]);
 	let secretIssues = $state<SecretView[]>([]);
 	let library = $state<LibraryStats | null>(null);
+	let pinned = $state<{ tool: ToolView; last: JobView | null }[]>([]);
+
+	async function loadPinned(tools: ToolView[]) {
+		const list = tools.filter((t) => t.settings?.pinned && t.valid);
+		pinned = await Promise.all(
+			list.map(async (tool) => {
+				const r = await api
+					.get<JobsPage>(`/jobs?tool=${encodeURIComponent(tool.slug)}&per_page=1`)
+					.catch(() => null);
+				return { tool, last: r?.jobs[0] ?? null };
+			})
+		);
+	}
+
+	// One click: run the tool again with its last parameters, or open the
+	// form when it has never run.
+	async function quickRun(p: { tool: ToolView; last: JobView | null }) {
+		if (!p.last) return goto(`/tools/${p.tool.slug}`);
+		try {
+			const j = await api.post<JobView>(`/jobs/${p.last.id}/rerun`);
+			goto(`/jobs/${j.id}`);
+		} catch (e) {
+			toast(errorMessage(e), 'error');
+		}
+	}
 
 	async function loadJobs() {
 		const [a, r] = await Promise.all([
@@ -34,7 +62,10 @@
 
 	$effect(() => {
 		api.get<{ roots: Root[] }>('/roots').then((r) => (roots = r.roots));
-		api.get<ToolView[]>('/tools').then((t) => (invalidTools = t.filter((x) => !x.valid)));
+		api.get<ToolView[]>('/tools').then((t) => {
+			invalidTools = t.filter((x) => !x.valid);
+			loadPinned(t);
+		});
 		api
 			.get<{ secrets: SecretView[] }>('/secrets')
 			.then(
@@ -102,6 +133,37 @@
 				<li><a class="link" href="/tools/{t.slug}">{t.slug}</a> is invalid: {t.error}</li>
 			{/each}
 		</ul>
+	</section>
+{/if}
+
+{#if pinned.length}
+	<section class="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+		{#each pinned as p (p.tool.slug)}
+			<div class="card flex flex-col gap-2 p-3">
+				<a
+					class="flex items-center gap-1 font-medium hover:text-zinc-100"
+					href="/tools/{p.tool.slug}"
+				>
+					<Star size={14} class="text-accent-400" fill="currentColor" />
+					{p.tool.title}
+				</a>
+				<p class="flex min-h-5 items-center gap-1 text-xs text-zinc-500">
+					{#if p.last}
+						last run <StatusBadge status={p.last.status} />
+						{timeAgo(p.last.created_at)}
+					{:else}
+						never run
+					{/if}
+				</p>
+				<div class="mt-auto flex gap-2">
+					<button class="btn btn-primary btn-sm" onclick={() => quickRun(p)}>
+						<Play size={14} />
+						{p.last ? 'Run again' : 'Run…'}
+					</button>
+					<a class="btn btn-sm" href="/tools/{p.tool.slug}">Form</a>
+				</div>
+			</div>
+		{/each}
 	</section>
 {/if}
 
