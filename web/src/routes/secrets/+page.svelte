@@ -179,8 +179,8 @@
 			>
 				push-cookies
 			</a>
-			exports a site's cookies from the browser you are logged in with (Firefox, Chrome, Chromium,
-			Vivaldi, Brave, Edge) and uploads them here. Create an API token on the
+			exports a site's cookies from the browser you are logged in with (Firefox, Chrome, Chromium, Vivaldi,
+			Brave, Edge) and uploads them here. Create an API token on the
 			<a class="link" href="/settings#tokens">Settings</a> page first, then run on your computer:
 		</p>
 		<pre

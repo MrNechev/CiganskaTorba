@@ -25,6 +25,7 @@ def load_module():
     loader = importlib.machinery.SourceFileLoader("push_cookies", str(SCRIPT))
     spec = importlib.util.spec_from_loader("push_cookies", loader)
     mod = importlib.util.module_from_spec(spec)
+    sys.modules["push_cookies"] = mod  # dataclasses look the module up while the class is created
     loader.exec_module(mod)
     return mod
 
