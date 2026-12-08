@@ -48,6 +48,19 @@ comes from `CT_SECRET_KEY` or is generated into `/config/secret.key` (mode
 secrets as environment variables. Secret values that appear in job output are
 replaced with `****` before the log is stored or streamed.
 
+## Outbound connections
+
+Apart from what your tools download, the app itself connects out only when you
+ask it to:
+
+- **Update downloaders** runs `pip` against PyPI. The installed code then runs
+  in every tool, so it is as trusted as PyPI's yt-dlp and gallery-dl releases.
+  **Reset to image versions** goes back to the versions that were checked into
+  the image.
+- The **webhook** posts job summaries (tool, status, params, output folder) to
+  the URL you configure. Point it only at a service you control or trust with
+  that information.
+
 ## Reporting vulnerabilities
 
 See [SECURITY.md](../SECURITY.md).

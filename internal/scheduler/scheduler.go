@@ -346,11 +346,15 @@ func marshalRequest(req jobs.CreateRequest) (params, opts string, root, rel stri
 	return string(p), string(o), root, rel
 }
 
-func defaultName(in Input, tool string) string {
+// defaultName is the given name, else the tool's title, else its slug.
+func (s *Service) defaultName(in Input, slug string) string {
 	if n := strings.TrimSpace(in.Name); n != "" {
 		return n
 	}
-	return tool
+	if t, ok := s.tools.Get(slug); ok && t.Manifest != nil && t.Manifest.Title != "" {
+		return t.Manifest.Title
+	}
+	return slug
 }
 
 // Create adds a schedule.
@@ -366,7 +370,7 @@ func (s *Service) Create(ctx context.Context, in Input) (Schedule, error) {
 	}
 	now := s.now().UnixMilli()
 	sc, err := s.st.CreateSchedule(ctx, db.CreateScheduleParams{
-		Name: defaultName(in, in.Tool), ToolSlug: in.Tool, Cron: strings.TrimSpace(in.Cron), ParamsJson: params,
+		Name: s.defaultName(in, in.Tool), ToolSlug: in.Tool, Cron: strings.TrimSpace(in.Cron), ParamsJson: params,
 		OutRoot: root, OutRel: rel, DedupScope: in.DedupScope, OptionsJson: opts, Enabled: enabled,
 		CreatedAt: now, UpdatedAt: now,
 	})
@@ -399,7 +403,7 @@ func (s *Service) Update(ctx context.Context, id int64, in Input) (Schedule, err
 		}
 	}
 	sc, err := s.st.UpdateSchedule(ctx, db.UpdateScheduleParams{
-		Name: defaultName(in, cur.ToolSlug), Cron: strings.TrimSpace(in.Cron), ParamsJson: params,
+		Name: s.defaultName(in, cur.ToolSlug), Cron: strings.TrimSpace(in.Cron), ParamsJson: params,
 		OutRoot: root, OutRel: rel, DedupScope: in.DedupScope, OptionsJson: opts, Enabled: enabled,
 		UpdatedAt: s.now().UnixMilli(), ID: id,
 	})

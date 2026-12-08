@@ -12,7 +12,7 @@ message listing every problem.
 | `CT_PASSWORD` | – | Login password. **One of `CT_PASSWORD` / `CT_PASSWORD_HASH` is required.** |
 | `CT_PASSWORD_HASH` | – | argon2id (`$argon2id$…`) or bcrypt (`$2b$…`) hash; wins over `CT_PASSWORD`. Create one with `ciganskatorba hash-password`. Quote it with single quotes in `.env`. |
 | `PUID` / `PGID` | `1000` | Used by the compose file's `user:`; files are created as this user. |
-| `TZ` | – | Time zone for logs and schedules, e.g. `Europe/Sofia`. |
+| `TZ` | – | Time zone for logs and [schedules](schedules-and-notifications.md), e.g. `Europe/Sofia`. Default UTC. |
 | `CT_PORT` | `8080` | HTTP port inside the container. |
 | `CT_LOG_LEVEL` | `info` | `debug`, `info`, `warn` or `error`. |
 | `CT_MAX_CONCURRENT_JOBS` | `3` | Maximum jobs running at once, across all lanes. |
@@ -42,3 +42,30 @@ message listing every problem.
 | `logs/<job>.log` | Raw job logs |
 | `home/` | `$HOME` of tool processes (yt-dlp/gallery-dl caches and config) |
 | `toolbox-overlay/` | Downloaders upgraded in-app |
+
+## Toolbox overlay
+
+yt-dlp and gallery-dl are pinned in the image (`toolbox/requirements.txt`), and
+every new upstream release arrives as a patch release of CiganskaTorba. Sites
+break faster than that, so **Settings → Toolbox → Update downloaders** installs
+the latest releases right away:
+
+- It runs the built-in **Update downloaders** tool (`toolbox-update`) as a
+  normal job, so you can watch its log, and it appears in the history.
+- The tool runs `pip install --upgrade --target` into
+  `/config/toolbox-overlay.new`. Only when that succeeds does the new folder
+  replace `/config/toolbox-overlay`, so a failed update changes nothing.
+- When `/config/toolbox-overlay` exists, it comes first on `PYTHONPATH` and
+  `PATH` for every tool, so its versions win over the image's.
+- Settings shows the image version, the overlay version and the version in use
+  for each package, plus the versions of ffmpeg, deno, exiftool, ImageMagick
+  and Python.
+- **Reset to image versions** deletes the overlay.
+- Tick **include pre-releases** to get yt-dlp's nightly builds (`pip --pre`).
+- Schedule the **Update downloaders** tool (e.g. `0 4 * * 1`) to stay current
+  automatically.
+
+The overlay survives image upgrades. When the image ships a newer version than
+the overlay, reset the overlay (or update it again). Otherwise the older
+overlay copy keeps winning.
+

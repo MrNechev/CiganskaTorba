@@ -30,12 +30,37 @@ The generated manifest has:
   ```
 
 The tool can run straight away. You can add typed fields later by editing the
-manifest. See the [manifest reference](manifest-reference.md).
+manifest (below). See the [manifest reference](manifest-reference.md).
 
 Your script runs inside the container, so it can only use programs that are in
 the image: bash, coreutils, Python 3, ffmpeg, yt-dlp, gallery-dl, deno,
 exiftool, ImageMagick, `heif-convert`, jq and curl. Scripts must not read from stdin: it is `/dev/null`. Turn any
 `read` prompt into a param.
+
+## Editing and forking tools
+
+**Edit manifest** on a tool's page opens the manifest editor. It has two tabs
+over the same `tool.yaml`:
+
+- **Form**: title, description, help, category, lane, timeout, output folder
+  and the parameter list. You can add, reorder and remove params and set their
+  type, label, help, default, options, pattern, required and advanced flags.
+  Edits are written into the YAML in place, so comments and the layout of
+  everything else stay as they were.
+- **YAML**: the raw file, for everything the form doesn't cover (secrets,
+  `library`, `dedup`, `resume`, options with labels). Ctrl+S saves.
+
+The manifest is validated on the server as you type, with the same checks as
+when tools are loaded. **Save** stays disabled while there are problems. The
+slug can't be changed, because it must match the folder name.
+
+Built-in tools are part of the image and are read-only. **Fork** copies any
+tool (built-in or your own) into `/config/tools/<new-slug>/`: the manifest,
+the script and helper files such as `gallery-dl.json`. The copy gets a new
+title and slug and opens in the editor. It keeps the original's `lane` and
+`library` sections, so a forked Instagram tool still waits for the other
+Instagram jobs and shares their already-downloaded items. To change the script
+itself, edit `/config/tools/<slug>/run.sh` on disk and click **Reload**.
 
 ## The script contract
 
@@ -53,6 +78,7 @@ by hand from a shell for debugging.
 | `CT_ARCHIVE_GDL`, `CT_ARCHIVE_YTDLP` | Generated downloader archive files, when dedup is on (see [Library and dedup](library-and-dedup.md)). |
 | `CT_DEDUP_SCOPE` | `folder`, `tool`, `platform` or `off`. Informational. |
 | `CT_DRY_RUN` | `1` when a `dry_run` bool param is checked. |
+| `CT_TOOLBOX_OVERLAY` | Folder of the downloaders installed by **Update downloaders** (see [configuration](configuration.md#toolbox-overlay)). When it exists, it is already first on `PYTHONPATH` and `PATH`. |
 | `HOME` | A persistent folder under `/config/home`, so tools can keep their own config and caches. |
 
 Other rules:

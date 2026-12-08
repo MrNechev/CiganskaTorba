@@ -12,6 +12,7 @@ folder (`tool.yaml` + `run.sh`), so they also serve as examples for
 | **YouTube video** (`youtube-video`) | yt-dlp | videos (best, ≤1080p) or MP3 audio |
 | **YouTube playlist → MP3** (`youtube-playlist-audio`) | yt-dlp | `<folder>/<playlist>/<title> [<id>].mp3`, with cover art and tags |
 | **gallery-dl** (`gallery-dl`) | gallery-dl | anything gallery-dl supports (Reddit, Imgur, ...) |
+| **Update downloaders** (`toolbox-update`) | pip | newer yt-dlp and gallery-dl in `/config/toolbox-overlay` (see [configuration](configuration.md#toolbox-overlay)) |
 
 ## Instagram
 
@@ -100,3 +101,20 @@ or private videos.
 URLs in, files out, with gallery-dl's usual `<site>/<user>/` folders. Tick
 **Flat** to put everything directly in the output folder. The optional
 `gallery_dl_cookies` secret is passed with `--cookies`.
+
+## Update downloaders
+
+Installs the latest yt-dlp and gallery-dl with pip into the toolbox overlay
+and swaps it in once the install has succeeded. It's usually started from
+**Settings → Toolbox**, but it is an ordinary tool, so it can also be
+scheduled. Its only option, **Include pre-releases**, gets yt-dlp's nightly
+builds. Details: [configuration](configuration.md#toolbox-overlay).
+
+## Changing a built-in tool
+
+Built-in tools are read-only. **Fork** one on its page to get an editable copy
+with the same script and helper files (see
+[writing tools](writing-tools.md#editing-and-forking-tools)). The copy keeps the
+lane and library rules, so it shares rate limits and already-downloaded items
+with the original.
+
