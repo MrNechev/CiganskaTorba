@@ -61,6 +61,7 @@ Images: `ghcr.io/mrnechev/ciganskatorba` with tags `X.Y.Z`, `X.Y`, `X`, `latest`
 | [API](docs/api.md) | REST + SSE endpoints |
 | [Security](docs/security.md) | threat model and hardening |
 | [Development](docs/development.md) | building and contributing |
+| [Roadmap](ROADMAP.md) | ideas for future versions |
 
 ## License
 
