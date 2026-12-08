@@ -3,43 +3,16 @@ package main
 import (
 	"bufio"
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/MrNechev/CiganskaTorba/internal/auth"
-	"github.com/MrNechev/CiganskaTorba/internal/config"
-	"github.com/MrNechev/CiganskaTorba/internal/server"
-	"github.com/MrNechev/CiganskaTorba/web"
 )
-
-func serve(ctx context.Context, stderr io.Writer) error {
-	cfg, err := config.Load()
-	if err != nil {
-		return fmt.Errorf("invalid configuration:\n%w", err)
-	}
-	logger := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	slog.SetDefault(logger)
-	logger.Info("starting ciganskatorba", "version", version, "commit", commit)
-
-	api := http.NewServeMux()
-	api.HandleFunc("GET /version", func(w http.ResponseWriter, _ *http.Request) {
-		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]string{"version": version, "commit": commit})
-	})
-
-	h, err := server.Handler(server.Options{Config: cfg, Logger: logger, API: api, Web: web.FS()})
-	if err != nil {
-		return err
-	}
-	return server.Run(ctx, cfg.Addr(), h, logger)
-}
 
 func validateTools(_ []string, stdout io.Writer) error {
 	_, _ = fmt.Fprintln(stdout, "no tools to validate")
