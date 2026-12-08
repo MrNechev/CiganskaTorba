@@ -103,7 +103,7 @@ it again whenever the cookies change, for example from a weekly cron job.
 
    ```
    exported 10 cookie(s) for instagram.com
-     sessionid: expires 2027-12-08 (in 364 days)
+     sessionid: expires 2027-06-30 (in 204 days)
    uploaded to secret 'instagram_cookies'
    ```
 
