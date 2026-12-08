@@ -87,16 +87,17 @@
 
 <h1 class="h1 mb-2">Schedules</h1>
 <p class="mb-4 max-w-3xl text-sm text-zinc-400">
-	Tools run on a timetable with saved parameters. Create one from a tool's run form with
-	<b>Schedule…</b>. Times are in the container's time zone. Runs missed while the app was stopped
-	are not made up.
+	Tools run on a timetable with saved parameters. To create one, fill in a tool's run form and click <b>
+		Schedule…
+	</b> instead of Run. Times are in the container's time zone; runs missed while the app was stopped are
+	not made up.
 </p>
 
 {#if list && list.length === 0}
 	<div class="card p-6 text-center text-sm text-zinc-400">
 		<CalendarClock class="mx-auto mb-2 text-zinc-600" size={28} />
-		No schedules yet. Open a <a class="link" href="/tools">tool</a>, fill in the form and click
-		<b>Schedule…</b>.
+		No schedules yet. Open a <a class="link" href="/tools">tool</a>, fill in the form and click the
+		<b>Schedule…</b> button.
 	</div>
 {:else if list}
 	<div class="flex flex-col gap-2">
