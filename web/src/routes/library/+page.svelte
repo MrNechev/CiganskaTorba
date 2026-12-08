@@ -10,7 +10,7 @@
 	} from '@lucide/svelte';
 	import AdoptDialog from '#lib/components/AdoptDialog.svelte';
 	import { api, errorMessage, qs } from '#lib/api.ts';
-	import { formatBytes, formatDateTime, formatDuration, timeAgo } from '#lib/format.ts';
+	import { formatBytes, formatDateTime, formatDuration, plural, timeAgo } from '#lib/format.ts';
 	import { toast } from '#lib/toast.svelte.ts';
 	import type {
 		AdoptResult,
@@ -53,7 +53,7 @@
 				`/library/folders/${f.id}/rescan`
 			);
 			toast(
-				`Scanned ${r.scan.files} file(s) in ${formatDuration(r.scan.duration_ms)}: ${r.scan.new} new, ${r.scan.missing} missing`,
+				`Scanned ${plural(r.scan.files, 'file')} in ${formatDuration(r.scan.duration_ms)}: ${r.scan.new} new, ${r.scan.missing} missing`,
 				'success'
 			);
 			delete unrecognised[f.id];
@@ -127,9 +127,9 @@
 	}
 
 	function adopted(r: AdoptResult) {
-		let msg = `Adopted: ${r.folder.counts.present} file(s) recognised`;
+		let msg = `Adopted: ${plural(r.folder.counts.present, 'file')} recognised`;
 		if (r.archive_entries_imported)
-			msg += `, ${r.archive_entries_imported} archive entries imported`;
+			msg += `, ${plural(r.archive_entries_imported, 'archive entry', 'archive entries')} imported`;
 		toast(msg, 'success');
 		load();
 	}
@@ -281,14 +281,18 @@
 						</div>
 					</div>
 					<div class="mt-1 flex flex-wrap gap-x-4 text-xs text-zinc-400">
-						<span><b class="text-zinc-200">{f.counts.present}</b> files</span>
+						<span>
+							<b class="text-zinc-200">{f.counts.present}</b>
+							{f.counts.present === 1 ? 'file' : 'files'}
+						</span>
 						{#if f.counts.missing}<span
 								title="Deleted from disk; still skipped unless you choose to re-download"
 							>
 								<b class="text-amber-300">{f.counts.missing}</b> deleted
 							</span>{/if}
 						{#if f.counts.archive_entries}<span>
-								<b class="text-zinc-200">{f.counts.archive_entries}</b> archive entries
+								<b class="text-zinc-200">{f.counts.archive_entries}</b>
+								archive {f.counts.archive_entries === 1 ? 'entry' : 'entries'}
 							</span>{/if}
 						{#if f.counts.unrecognised}
 							<button class="link text-xs" onclick={() => toggleUnrecognised(f)}>
@@ -296,7 +300,7 @@
 							</button>
 						{/if}
 						{#if f.counts.legacy_entries}<span title="Archive entries no tool understands">
-								{f.counts.legacy_entries} legacy entries
+								{plural(f.counts.legacy_entries, 'legacy entry', 'legacy entries')}
 							</span>{/if}
 						{#if f.counts.forgotten}<span>{f.counts.forgotten} forgotten</span>{/if}
 						<span class="ml-auto" title={formatDateTime(f.last_scan_at)}>

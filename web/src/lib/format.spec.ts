@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDuration, paragraphs } from './format';
+import { formatBytes, formatDuration, paragraphs, plural } from './format';
 
 describe('formatBytes', () => {
 	it('formats sizes', () => {
@@ -24,5 +24,13 @@ describe('paragraphs', () => {
 	});
 	it('drops empty input', () => {
 		expect(paragraphs('\n\n')).toEqual([]);
+	});
+});
+
+describe('plural', () => {
+	it('picks the form by count', () => {
+		expect(plural(1, 'file')).toBe('1 file');
+		expect(plural(0, 'file')).toBe('0 files');
+		expect(plural(2, 'archive entry', 'archive entries')).toBe('2 archive entries');
 	});
 });
