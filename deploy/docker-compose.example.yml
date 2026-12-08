@@ -4,7 +4,7 @@
 # scripts on your server by design (see docs/security.md).
 services:
   ciganskatorba:
-    image: ghcr.io/mrnechev/ciganskatorba:0.0.0  # x-release-please-version (or pin a major version, e.g. :1)
+    image: ghcr.io/mrnechev/ciganskatorba:1.0.0  # x-release-please-version (or pin a major version, e.g. :1)
     container_name: ciganskatorba
     restart: unless-stopped
     user: "${PUID:-1000}:${PGID:-1000}"            # files are created as this user
