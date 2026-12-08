@@ -47,6 +47,7 @@ server rejects `..` and symlinks that leave the root.
 | `POST /tools/validate` | `{"yaml"}` → `{"valid","problems":[…],"manifest"}`. Nothing is saved. |
 | `PUT /tools/{slug}/manifest` | `{"yaml"}`: saves a user tool's manifest. `400 {"problems"}` if invalid, `403` for built-ins. |
 | `DELETE /tools/{slug}` | Deletes a user tool's folder. `403` for built-ins. |
+| `POST /tools/{slug}/preflight` | Body as for `POST /jobs`. Reads item ids from the URLs among the params and looks them up in the library: `{"supported","scope","will_skip","items":[{"url","id","matches":[{"id","part","root","path","display","state","source","seen_at","job_id"}]}]}`. `supported` is false when the tool has no `library.url_id`. In the `folder` scope, without `out` nothing is looked up. With dedup `off` the whole platform is searched and `will_skip` is false. |
 
 ## Jobs
 
@@ -75,6 +76,9 @@ server rejects `..` and symlinks that leave the root.
   `output.subdir` is appended on the server.
 - `dedup_scope` (`folder`, `tool`, `platform`, `off`) is optional. It defaults
   to the tool's `dedup.default_scope`.
+- `options.redownload_missing` makes files deleted from disk not count as
+  downloaded. `options.force` is a list of item ids to download even if they
+  are known ("download anyway").
 
 Responses:
 
@@ -140,6 +144,23 @@ automatically with `Last-Event-ID`, which is used instead of `offset`.
 ```sh
 curl -N -b cookies.txt http://localhost:8080/api/v1/jobs/12/events
 ```
+
+## Library
+
+See [Library and dedup](library-and-dedup.md) for the concepts.
+
+| Method & path | Description |
+|---|---|
+| `GET /library/folders` | `[{"id","root","rel","tool","tool_title","platform","recursive","auto_linked","created_at","last_scan_at","last_scan_ms","last_scan_error","counts":{"present","missing","forgotten","unrecognised","archive_entries","legacy_entries"}}]` |
+| `GET /library/folders/{id}` | One folder. |
+| `POST /library/folders/{id}/rescan` | Scans now: `{"folder", "scan": {"files","new","changed","missing","unrecognised","duration_ms"}}`. |
+| `DELETE /library/folders/{id}` | Removes the folder from the library (files stay on disk). `204`. |
+| `GET /library/folders/{id}/unrecognised?limit=&offset=` | Files without an item id: `[{"path","display","size"}]`. |
+| `POST /library/adopt/preview` | `{"root","rel","tool"}` (`tool` optional: best match). Nothing is changed: `{"root","rel","tool","total","recognised","unrecognised","samples":[{"path","id","part"}],"unrecognised_samples","tools":[{"tool","title","platform","recognised","samples"}],"archives":[{"path","kind","entries","mappable"}],"existing_folder_id"}`. |
+| `POST /library/adopt` | `{"root","rel","tool","recursive"}` (`recursive` defaults to true) → `{"folder","scan","archive_entries_imported","legacy_entries_stored"}`. |
+| `GET /library/items?q=&platform=&limit=` | Items whose id equals `q`, or whose file name or id contains it (case-insensitive): `[{"platform","id","files":[{"part","root","path","display","state","source","size","seen_at","job_id"}]}]`. `source` is `file` or `archive`. |
+| `DELETE /library/items/{platform}/{id}` | Forget an item: its files become `forgotten` and its archive entries are dropped, so the next run downloads it again. `{"forgotten": n}`, or `404`. |
+| `GET /library/stats` | `{"folders","items","by_platform":{…},"files","missing","unrecognised","bytes"}` |
 
 ## Secrets
 
