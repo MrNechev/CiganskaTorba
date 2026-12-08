@@ -549,7 +549,7 @@ loop:
 		res.Status = StatusFailed
 	}
 	msg := fmt.Sprintf("exit code %d → %s", res.ExitCode, res.Status)
-	if res.Err != "" {
+	if res.Err != "" && res.Err != res.Status {
 		msg += " (" + res.Err + ")"
 	}
 	capt.System(msg)
