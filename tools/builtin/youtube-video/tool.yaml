@@ -1,0 +1,56 @@
+schema: 1
+slug: youtube-video
+title: YouTube video
+description: Download videos (or just their audio) with yt-dlp.
+help: |
+  Files are named "<title> [<video id>].<ext>", yt-dlp's default, so the
+  library recognises them by the 11-character video ID.
+  Also works for most other sites yt-dlp supports, but only YouTube IDs
+  are tracked in the library.
+category: YouTube
+icon: youtube
+entrypoint: run.sh
+lane: youtube
+secrets:
+  - name: youtube_cookies
+    type: file
+    required: false
+    help: Optional Netscape cookies.txt for youtube.com (age-restricted or members-only videos).
+params:
+  - name: urls
+    type: urls
+    label: Video URLs
+    help: One per line.
+    required: true
+    placeholder: https://www.youtube.com/watch?v=...
+  - name: preset
+    type: select
+    label: Format
+    default: best
+    options:
+      - { value: best, label: Best video + audio }
+      - { value: "1080", label: Up to 1080p }
+      - { value: mp3, label: Audio only (MP3) }
+  - name: playlist
+    type: bool
+    label: If a URL is a playlist, download all of it
+  - name: embed_metadata
+    type: bool
+    label: Embed metadata and thumbnail
+    default: true
+  - name: extra_args
+    type: args
+    label: Extra yt-dlp arguments
+    advanced: true
+    placeholder: --limit-rate 5M
+output:
+  required: true
+library:
+  platform: youtube
+  filename_id: '\[(?P<id>[A-Za-z0-9_-]{11})\]\.[A-Za-z0-9]+$'
+  url_id: '(?:youtube\.com/(?:watch\?(?:[^#]*&)?v=|shorts/|live/|embed/)|youtu\.be/)(?P<id>[A-Za-z0-9_-]{11})'
+  archive:
+    yt-dlp: 'youtube {id}'
+dedup:
+  default_scope: folder
+  archives: [yt-dlp]

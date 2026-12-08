@@ -60,7 +60,7 @@ jobs:
       - name: shellcheck
         run: |
           shopt -s globstar nullglob
-          files=(tools/builtin/**/*.sh contrib/**/*.sh)
+          files=(tools/builtin/**/*.sh tools/test/*.sh contrib/**/*.sh)
           if [ ${#files[@]} -gt 0 ]; then shellcheck --severity=style "${files[@]}"; fi
       - name: Smoke tests (fake downloaders on PATH)
         run: |

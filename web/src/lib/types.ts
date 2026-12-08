@@ -40,3 +40,151 @@ export interface Me {
 	version: string;
 	expires_at: string;
 }
+
+export interface Option {
+	value: string;
+	label: string;
+}
+
+export type ParamType =
+	| 'string'
+	| 'text'
+	| 'url'
+	| 'urls'
+	| 'int'
+	| 'bool'
+	| 'select'
+	| 'multiselect'
+	| 'folder'
+	| 'args';
+
+export interface Param {
+	name: string;
+	type: ParamType;
+	label?: string;
+	help?: string;
+	required?: boolean;
+	default?: unknown;
+	placeholder?: string;
+	options?: Option[];
+	pattern?: string;
+	advanced?: boolean;
+	min?: number;
+	max?: number;
+}
+
+export interface SecretSpec {
+	name: string;
+	type: 'file' | 'value';
+	required: boolean;
+	help?: string;
+}
+
+export interface Manifest {
+	schema: number;
+	slug: string;
+	title: string;
+	description?: string;
+	help?: string;
+	category?: string;
+	icon?: string;
+	entrypoint: string;
+	lane?: string;
+	tty?: boolean;
+	timeout?: string;
+	secrets: SecretSpec[];
+	params: Param[];
+	output?: { required: boolean; subdir?: string };
+	library?: {
+		platform: string;
+		filename_id: string;
+		url_id?: string;
+		part_default?: number;
+		archive?: Record<string, string>;
+	};
+	dedup?: { default_scope: string; archives: string[] };
+	resume?: { pattern?: string; param: string };
+}
+
+export interface ToolView {
+	slug: string;
+	builtin: boolean;
+	valid: boolean;
+	error?: string;
+	hash: string;
+	title: string;
+	description: string;
+	category: string;
+	icon: string;
+	lane: string;
+	platform?: string;
+	has_url_id: boolean;
+	default_scope: string;
+	resumable: boolean;
+	manifest?: Manifest;
+}
+
+export interface ToolDetail {
+	tool: ToolView;
+	manifest_yaml: string;
+	script: string;
+}
+
+export type JobStatus =
+	'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled' | 'stopped-resumable';
+
+export interface Progress {
+	done: number;
+	total: number;
+	label: string;
+}
+
+export interface JobView {
+	id: number;
+	tool: string;
+	tool_title: string;
+	tool_version: string;
+	status: JobStatus;
+	exit_code: number | null;
+	error: string;
+	created_at: string;
+	started_at: string | null;
+	finished_at: string | null;
+	duration_ms: number | null;
+	params: Record<string, unknown>;
+	out: { root: string; base_rel: string; rel: string; path: string } | null;
+	trigger: string;
+	parent_job_id: number | null;
+	dedup_scope: string;
+	options: { redownload_missing?: boolean; force?: string[] };
+	progress: Progress;
+	resume_token: string;
+	resumable: boolean;
+	files: number;
+	log_size: number;
+}
+
+export interface JobsPage {
+	jobs: JobView[];
+	total: number;
+	page: number;
+	per_page: number;
+}
+
+export interface JobFile {
+	job_id: number;
+	path: string;
+	size: number;
+	created_at: number;
+}
+
+export interface JobStatusEvent {
+	id: number;
+	tool: string;
+	status: JobStatus;
+	exit_code: number | null;
+	error: string;
+	started_at: string | null;
+	finished_at: string | null;
+	resumable: boolean;
+}

@@ -1,0 +1,37 @@
+schema: 1
+slug: gallery-dl
+title: gallery-dl
+description: Download galleries from Reddit, Imgur, DeviantArt and 300+ other sites.
+help: |
+  Runs gallery-dl with your URLs. By default gallery-dl creates its usual
+  "<site>/<user or gallery>/" folders inside the output folder; tick "Flat"
+  to put every file directly into the output folder instead.
+  Already existing files are skipped by gallery-dl.
+category: Generic
+icon: images
+entrypoint: run.sh
+lane: gallery-dl
+secrets:
+  - name: gallery_dl_cookies
+    type: file
+    required: false
+    help: Optional Netscape cookies.txt for sites that need a login.
+params:
+  - name: urls
+    type: urls
+    label: URLs
+    help: One per line.
+    required: true
+  - name: flat
+    type: bool
+    label: Flat (no sub-folders)
+  - name: dry_run
+    type: bool
+    label: Dry run (list files, download nothing)
+  - name: extra_args
+    type: args
+    label: Extra gallery-dl arguments
+    advanced: true
+    placeholder: --range 1-20
+output:
+  required: true

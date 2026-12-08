@@ -12,10 +12,36 @@ import (
 	"time"
 
 	"github.com/MrNechev/CiganskaTorba/internal/auth"
+	"github.com/MrNechev/CiganskaTorba/internal/tools"
 )
 
-func validateTools(_ []string, stdout io.Writer) error {
-	_, _ = fmt.Fprintln(stdout, "no tools to validate")
+func validateTools(args []string, stdout io.Writer) error {
+	dirs := args
+	if len(dirs) == 0 {
+		d := os.Getenv("CT_BUILTIN_TOOLS_DIR")
+		if d == "" {
+			d = "/app/tools/builtin"
+		}
+		dirs = []string{d}
+	}
+	bad := 0
+	for _, dir := range dirs {
+		list, err := tools.ValidateDir(dir)
+		if err != nil {
+			return err
+		}
+		for _, t := range list {
+			if t.Valid() {
+				_, _ = fmt.Fprintf(stdout, "ok      %s (%s)\n", t.Slug, t.Hash)
+				continue
+			}
+			bad++
+			_, _ = fmt.Fprintf(stdout, "INVALID %s: %s\n", t.Slug, t.Error)
+		}
+	}
+	if bad > 0 {
+		return fmt.Errorf("%d invalid tool(s)", bad)
+	}
 	return nil
 }
 

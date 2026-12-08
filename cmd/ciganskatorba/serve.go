@@ -6,14 +6,18 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/MrNechev/CiganskaTorba/internal/api"
 	"github.com/MrNechev/CiganskaTorba/internal/auth"
 	"github.com/MrNechev/CiganskaTorba/internal/config"
 	"github.com/MrNechev/CiganskaTorba/internal/fsroots"
+	"github.com/MrNechev/CiganskaTorba/internal/jobs"
+	"github.com/MrNechev/CiganskaTorba/internal/runner"
 	"github.com/MrNechev/CiganskaTorba/internal/server"
 	"github.com/MrNechev/CiganskaTorba/internal/store"
+	"github.com/MrNechev/CiganskaTorba/internal/tools"
 	"github.com/MrNechev/CiganskaTorba/web"
 )
 
@@ -56,8 +60,29 @@ func serve(ctx context.Context, stderr io.Writer) error {
 		}
 	})
 
+	registry, err := tools.NewRegistry(cfg.BuiltinToolsDir, cfg.UserToolsDir())
+	if err != nil {
+		logger.Warn("loading tools", "err", err)
+	}
+	for _, t := range registry.List() {
+		if !t.Valid() {
+			logger.Warn("invalid tool", "slug", t.Slug, "err", t.Error)
+		}
+	}
+	hub := runner.NewHub()
+	run := runner.New(runner.Options{
+		Store: st, Tools: registry, Roots: roots, Hub: hub, Logger: logger,
+		LogsDir: cfg.LogsDir(), WorkRoot: cfg.WorkDir, MaxConcurrent: cfg.MaxConcurrentJobs,
+		BaseEnv: func() []string { return toolEnv(cfg) },
+	})
+	jobSvc := &jobs.Service{Store: st, Tools: registry, Roots: roots, Runner: run, Hub: hub}
+	runnerDone := make(chan struct{})
+	go func() { run.Start(ctx); close(runnerDone) }()
+	defer func() { <-runnerDone }()
+
 	a := api.New(api.Deps{
 		Config: cfg, Logger: logger, Store: st, Auth: authSvc, Roots: roots,
+		Tools: registry, Jobs: jobSvc, Runner: run, Hub: hub,
 		Version: version, Commit: commit,
 	})
 
@@ -84,4 +109,17 @@ func every(ctx context.Context, d time.Duration, fn func()) {
 			fn()
 		}
 	}
+}
+
+// toolEnv is the base environment of tool processes: the container
+// environment without CT_* variables, with HOME pointing into /config.
+func toolEnv(cfg *config.Config) []string {
+	env := runner.DefaultBaseEnv()
+	out := env[:0]
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, "HOME=") {
+			out = append(out, kv)
+		}
+	}
+	return append(out, "HOME="+cfg.HomeDir(), "LANG=C.UTF-8")
 }

@@ -21,6 +21,39 @@ type Bookmark struct {
 	CreatedAt int64  `json:"created_at"`
 }
 
+type Job struct {
+	ID              int64  `json:"id"`
+	ToolSlug        string `json:"tool_slug"`
+	ToolVersionHash string `json:"tool_version_hash"`
+	ParamsJson      string `json:"params_json"`
+	OutRoot         string `json:"out_root"`
+	OutBaseRel      string `json:"out_base_rel"`
+	OutRel          string `json:"out_rel"`
+	OutPath         string `json:"out_path"`
+	Status          string `json:"status"`
+	ExitCode        *int64 `json:"exit_code"`
+	Error           string `json:"error"`
+	CreatedAt       int64  `json:"created_at"`
+	StartedAt       *int64 `json:"started_at"`
+	FinishedAt      *int64 `json:"finished_at"`
+	LogPath         string `json:"log_path"`
+	ResumeToken     string `json:"resume_token"`
+	ParentJobID     *int64 `json:"parent_job_id"`
+	Trigger         string `json:"trigger"`
+	DedupScope      string `json:"dedup_scope"`
+	OptionsJson     string `json:"options_json"`
+	ProgressDone    int64  `json:"progress_done"`
+	ProgressTotal   int64  `json:"progress_total"`
+	ProgressLabel   string `json:"progress_label"`
+}
+
+type JobFile struct {
+	JobID     int64  `json:"job_id"`
+	Path      string `json:"path"`
+	Size      int64  `json:"size"`
+	CreatedAt int64  `json:"created_at"`
+}
+
 type LoginAttempt struct {
 	Ip string `json:"ip"`
 	At int64  `json:"at"`

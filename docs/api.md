@@ -35,3 +35,108 @@ server rejects `..` and symlinks that leave the root.
 | `GET /bookmarks` | List bookmarks. |
 | `POST /bookmarks` | `{"root","rel","label"}`; upserts by folder. |
 | `DELETE /bookmarks/{id}` | |
+
+## Tools
+
+| Method & path | Description |
+|---|---|
+| `GET /tools` | All tools, invalid ones included: `[{"slug","title","description","category","icon","lane","builtin","valid","error","hash","platform","default_scope","resumable","manifest"}]`. |
+| `GET /tools/{slug}` | `{"tool", "manifest_yaml", "script"}`. |
+| `POST /tools/import` | `{"name","script","category"}` → `201` tool. The script must start with `#!`. |
+| `POST /tools/reload` | Re-reads every tool folder from disk. |
+| `POST /tools/validate` | `{"yaml"}` → `{"valid","problems":[…],"manifest"}`. Nothing is saved. |
+| `PUT /tools/{slug}/manifest` | `{"yaml"}`: saves a user tool's manifest. `400 {"problems"}` if invalid, `403` for built-ins. |
+| `DELETE /tools/{slug}` | Deletes a user tool's folder. `403` for built-ins. |
+
+## Jobs
+
+### Starting a job
+
+`POST /jobs`
+
+```json
+{
+  "tool": "youtube-video",
+  "params": {
+    "urls": "https://www.youtube.com/watch?v=jNQXAC9IVRw",
+    "preset": "1080",
+    "embed_metadata": true
+  },
+  "out": { "root": "media", "rel": "youtube" },
+  "dedup_scope": "folder",
+  "options": { "redownload_missing": false }
+}
+```
+
+- `params` uses the param names from the manifest. `folder` params take
+  `{"root","rel"}`. `multiselect` takes a list. `urls` takes either a
+  newline-separated string or a list.
+- `out` is required when the manifest has `output.required: true`. The tool's
+  `output.subdir` is appended on the server.
+- `dedup_scope` (`folder`, `tool`, `platform`, `off`) is optional. It defaults
+  to the tool's `dedup.default_scope`.
+
+Responses:
+
+- `201`: the job (see below). It starts as `queued`.
+- `400 {"error", "fields": {"<param>": "message", "_output": "…", "_secret_<name>": "…"}}`
+  when validation fails.
+
+### Job object
+
+```json
+{
+  "id": 12, "tool": "youtube-video", "tool_title": "YouTube video", "tool_version": "6d860b676ffaf060",
+  "status": "succeeded", "exit_code": 0, "error": "",
+  "created_at": "…", "started_at": "…", "finished_at": "…", "duration_ms": 5120,
+  "params": { … },
+  "out": { "root": "media", "base_rel": "youtube", "rel": "youtube", "path": "/data/media/youtube" },
+  "trigger": "manual", "parent_job_id": null,
+  "dedup_scope": "folder", "options": {},
+  "progress": { "done": 0, "total": 0, "label": "" },
+  "resume_token": "", "resumable": false,
+  "files": 1, "log_size": 4211
+}
+```
+
+`status` is one of `queued`, `running`, `succeeded`, `failed`, `cancelled` or
+`stopped-resumable`. `trigger` is one of `manual`, `rerun`, `resume`, `schedule`
+or `webhook`.
+
+### Endpoints
+
+| Method & path | Description |
+|---|---|
+| `POST /jobs` | Start a job (above). |
+| `GET /jobs` | History, newest first. Filters: `tool`, `status` (comma list), `q` (searches params, output folder and produced file names), `from` / `to` (`YYYY-MM-DD`), `page`, `per_page` (default 25, max 200). → `{"jobs","total","page","per_page"}` |
+| `GET /jobs/{id}` | One job. |
+| `GET /jobs/{id}/log` | The raw log (ANSI codes included, secrets masked). `?download=1` makes the browser save it as a file. |
+| `GET /jobs/{id}/files` | Files reported with `::ct::file`: `[{"job_id","path","size","created_at"}]`. Paths are relative to the output folder when inside it. |
+| `GET /jobs/{id}/events` | Live stream (SSE, below). |
+| `POST /jobs/{id}/cancel` | Queued: cancelled at once. Running: `SIGTERM` to the process group, then `SIGKILL` after 10 s. |
+| `POST /jobs/{id}/resume` | New job with the same params and the resume token. `409` if the job is not resumable. |
+| `POST /jobs/{id}/rerun` | New job with the same params, output folder and options. |
+| `GET /events` | Status and progress of **all** jobs (SSE). |
+
+### Streaming a job
+
+`GET /jobs/{id}/events?offset=0` is a
+[Server-Sent Events](https://html.spec.whatwg.org/multipage/server-sent-events.html)
+stream:
+
+| Event | Data |
+|---|---|
+| `status` | Sent first, and again whenever the job changes state. Fields: `{"id","tool","status","exit_code","error","resumable",…}`. |
+| `log` | `{"o": <byte offset>, "d": "<text>"}`. The event `id` is the end offset. Text is cut only at UTF-8 boundaries. |
+| `progress` | `{"done","total","label"}` |
+| `file` | `{"path","size"}` |
+| `warn` | The message, as a JSON string. |
+| `end` | The job is finished. The server closes the stream. |
+
+The server first replays the stored log from `offset`, then switches to live
+output, so nothing is lost or duplicated. `EventSource` reconnects
+automatically with `Last-Event-ID`, which is used instead of `offset`.
+
+```sh
+curl -N -b cookies.txt http://localhost:8080/api/v1/jobs/12/events
+```
