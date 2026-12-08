@@ -6,7 +6,7 @@ for `linux/amd64` and `linux/arm64`.
 ## 1. Compose file and `.env`
 
 ```sh
-mkdir ciganskatorba && cd ciganskatorba
+mkdir -p ciganskatorba/config && cd ciganskatorba
 curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/MrNechev/CiganskaTorba/main/deploy/docker-compose.example.yml
 curl -fsSLo .env https://raw.githubusercontent.com/MrNechev/CiganskaTorba/main/deploy/.env.example
 ```
@@ -14,6 +14,12 @@ curl -fsSLo .env https://raw.githubusercontent.com/MrNechev/CiganskaTorba/main/d
 Edit `.env`: set `CT_USERNAME` and `CT_PASSWORD` (or `CT_PASSWORD_HASH`, see
 below). The app **refuses to start** without one of them; there are no default
 credentials. Every variable is described in [configuration.md](configuration.md).
+Keep comments on their own lines in `.env`: Docker reads `KEY=   # text` as the
+value `# text`, and the app refuses to start on such values.
+
+Create `./config` yourself, as in the commands above, before the first start.
+If Docker creates it, it belongs to root and the app (running as `PUID`) can't
+write to it. It then stops with a message telling you which `chown` to run.
 
 ## 2. Mounts: `/config` and roots under `/data`
 

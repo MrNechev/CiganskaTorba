@@ -92,3 +92,23 @@ func TestParseDuration(t *testing.T) {
 		t.Error("expected error")
 	}
 }
+
+func TestParseRejectsCommentValues(t *testing.T) {
+	_, err := Parse(env(map[string]string{
+		"CT_PASSWORD":        "x",
+		"CT_SECRET_KEY":      "# encrypts stored secrets; auto-generated if empty",
+		"CT_TRUSTED_ORIGINS": "\t# extra origins",
+	}))
+	if err == nil {
+		t.Fatal("expected an error for comment values")
+	}
+	for _, k := range []string{"CT_SECRET_KEY", "CT_TRUSTED_ORIGINS"} {
+		if !strings.Contains(err.Error(), k+": the value") {
+			t.Errorf("no comment error for %s in: %v", k, err)
+		}
+	}
+	// A password may start with "# "; a key such as "#abc" is not a comment.
+	if _, err := Parse(env(map[string]string{"CT_PASSWORD": "# hunter2", "CT_SECRET_KEY": "#abc"})); err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+}
