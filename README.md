@@ -7,7 +7,8 @@ A self-hosted web app that **wraps your download scripts**, writes their output
 downloaded**, including files you copied onto the server before the app existed.
 
 - **Built-in downloaders**: Instagram (saved posts, profiles, single posts),
-  YouTube (videos, playlists as MP3) and anything gallery-dl supports.
+  Reddit (saved posts, single posts), YouTube (videos, playlists as MP3) and
+  anything gallery-dl supports.
 - **Import any script** (bash, Python, …) and run it from the browser with a
   generated form, live coloured logs and full run history.
 - **Output anywhere** under the directories you mount, so Immich, Nextcloud,
@@ -52,7 +53,7 @@ Images: `ghcr.io/mrnechev/ciganskatorba` with tags `X.Y.Z`, `X.Y`, `X`, `latest`
 |---|---|
 | [Installation](docs/installation.md) | compose, mounts, permissions, upgrades |
 | [Configuration](docs/configuration.md) | every `CT_*` variable, toolbox updates |
-| [Built-in tools](docs/built-in-tools.md) | Instagram, YouTube and gallery-dl tools, resume |
+| [Built-in tools](docs/built-in-tools.md) | Instagram, Reddit, YouTube and gallery-dl tools, resume |
 | [Writing tools](docs/writing-tools.md) | importing scripts, the manifest editor, forking, the script contract |
 | [Manifest reference](docs/manifest-reference.md) | every `tool.yaml` field |
 | [Library & dedup](docs/library-and-dedup.md) | how "already downloaded" works, adopting folders |

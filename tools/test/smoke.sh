@@ -21,6 +21,14 @@ FAKE
     chmod +x "$tmp/bin/$bin"
 done
 
+# Fake curl for reddit-saved's "who am I" lookup: prints $FAKE_CURL, fails if unset.
+cat > "$tmp/bin/curl" <<'FAKE'
+#!/usr/bin/env bash
+[ -n "${FAKE_CURL:-}" ] || exit 22
+printf '%s\n' "$FAKE_CURL"
+FAKE
+chmod +x "$tmp/bin/curl"
+
 fails=0
 pass() { echo "ok   $1"; }
 fail() { echo "FAIL $1"; fails=$((fails + 1)); }
@@ -44,6 +52,87 @@ run() {
 has() { grep -qxF -- "$1" "$tmp/args"; }
 # has_seq a b: "a" immediately followed by "b"
 has_seq() { awk -v a="$1" -v b="$2" 'prev == a && $0 == b { found = 1 } { prev = $0 } END { exit !found }' "$tmp/args"; }
+
+# --- reddit-saved / reddit-post ---------------------------------------------------------
+rdc=CT_SECRET_REDDIT_COOKIES=/dev/null
+run reddit-saved "$rdc" CT_PARAM_USERNAME=' u/Some_User-1/ ' CT_ARCHIVE_GDL=/tmp/a.sqlite3 -- --verbose
+if [ "$status" -eq 0 ] && has_seq --config-ignore --config && has "$root/tools/builtin/reddit-saved/gallery-dl.json" &&
+   has_seq --cookies /dev/null && has_seq --destination "$tmp/out/reddit-saved" &&
+   has_seq --download-archive /tmp/a.sqlite3 && has_seq --Print 'after:::ct::file {_path}' &&
+   has_seq -- https://www.reddit.com/user/Some_User-1/saved/ && has --verbose && ! has --simulate; then
+    pass "reddit-saved: config, cookies, archive, saved URL from the username"
+else
+    fail "reddit-saved: args (status $status)"; cat "$tmp/args" "$tmp/stdout"
+fi
+
+run reddit-saved "$rdc" FAKE_CURL='{"kind": "t2", "data": {"name": "cookie_owner"}}' CT_PARAM_DRY_RUN=1 CT_PARAM_RANGE=1-5
+if [ "$status" -eq 0 ] && has_seq -- https://www.reddit.com/user/cookie_owner/saved/ && has --simulate &&
+   has_seq --range 1-5 && grep -q 'Logged in as u/cookie_owner' "$tmp/stdout"; then
+    pass "reddit-saved: username from the cookies, dry run, range"
+else
+    fail "reddit-saved: username lookup (status $status)"; cat "$tmp/args" "$tmp/stdout"
+fi
+
+run reddit-saved "$rdc" FAKE_CURL='{}' || true
+if [ "$status" -eq 75 ] && grep -q 'Could not tell which Reddit account' "$tmp/stdout" && [ ! -s "$tmp/args" ]; then
+    pass "reddit-saved: logged-out cookies -> exit 75 before downloading"
+else
+    fail "reddit-saved: logged-out cookies (status $status)"; cat "$tmp/stdout"
+fi
+
+if ! run reddit-saved CT_PARAM_USERNAME=someone && [ "$status" -eq 2 ]; then
+    pass "reddit-saved: refuses to run without cookies"
+else
+    fail "reddit-saved: ran without cookies (status $status)"
+fi
+
+if ! run reddit-saved "$rdc" CT_PARAM_USERNAME='a/../b' && [ "$status" -eq 2 ] && [ ! -s "$tmp/args" ]; then
+    pass "reddit-saved: rejects a bad username"
+else
+    fail "reddit-saved: bad username (status $status)"; cat "$tmp/args"
+fi
+
+for exit_code in 4 8 12; do
+    run reddit-saved "$rdc" CT_PARAM_USERNAME=someone FAKE_EXIT=$exit_code || true
+    if [ "$status" -eq 0 ] && grep -q 'Some files could not be downloaded' "$tmp/stdout"; then
+        pass "reddit-saved: gallery-dl exit $exit_code (missing files) -> warning, exit 0"
+    else
+        fail "reddit-saved: exit $exit_code (status $status)"; cat "$tmp/stdout"
+    fi
+done
+
+for exit_code in 1 16 75; do
+    run reddit-saved "$rdc" CT_PARAM_USERNAME=someone FAKE_EXIT=$exit_code || true
+    if [ "$status" -eq "$exit_code" ]; then
+        pass "reddit-saved: gallery-dl exit $exit_code is passed on"
+    else
+        fail "reddit-saved: exit $exit_code (status $status)"; cat "$tmp/stdout"
+    fi
+done
+
+run reddit-post "$rdc" CT_ARCHIVE_GDL=/tmp/a.sqlite3 \
+    CT_PARAM_URLS=$'https://www.reddit.com/r/pics/comments/1h2k3jx/sunset/?utm_source=share\n\n https://www.reddit.com/r/pics/s/AbCdEfGhIj '
+if [ "$status" -eq 0 ] && has "$root/tools/builtin/reddit-post/gallery-dl.json" && has_seq --cookies /dev/null &&
+   has_seq --download-archive /tmp/a.sqlite3 &&
+   has_seq -- 'https://www.reddit.com/r/pics/comments/1h2k3jx/sunset/?utm_source=share' &&
+   has https://www.reddit.com/r/pics/s/AbCdEfGhIj; then
+    pass "reddit-post: config, cookies, archive, URLs trimmed"
+else
+    fail "reddit-post: args (status $status)"; cat "$tmp/args"
+fi
+
+if ! run reddit-post CT_PARAM_URLS=https://redd.it/1h2k3jx && [ "$status" -eq 2 ]; then
+    pass "reddit-post: refuses to run without cookies"
+else
+    fail "reddit-post: ran without cookies (status $status)"
+fi
+
+run reddit-post "$rdc" CT_PARAM_URLS=https://redd.it/1h2k3jx FAKE_EXIT=8 || true
+if [ "$status" -eq 8 ]; then
+    pass "reddit-post: a missing post fails the job"
+else
+    fail "reddit-post: exit 8 (status $status)"
+fi
 
 # --- youtube-video ------------------------------------------------------------
 run youtube-video CT_PARAM_URLS=$'https://youtu.be/dQw4w9WgXcQ\n\n  https://www.youtube.com/watch?v=aaaaaaaaaaa  ' \

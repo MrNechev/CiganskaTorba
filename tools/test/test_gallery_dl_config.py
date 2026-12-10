@@ -1,4 +1,4 @@
-"""Checks the gallery-dl.json shipped with the Instagram tools against the
+"""Checks the gallery-dl.json shipped with the Instagram and Reddit tools against the
 pinned gallery-dl (toolbox/requirements.txt), using gallery-dl's own
 formatter and action parser.
 
@@ -99,6 +99,99 @@ class Actions(unittest.TestCase):
         self.assertIsNone(self.outcome(logging.ERROR, "Failed to download Photo by x [ABCDEFG].jpg"))
         self.assertIsNone(self.outcome(logging.WARNING, "'410 Gone' for 'https://scontent.cdninstagram.com/x.jpg'"))
         self.assertIsNone(self.outcome(logging.INFO, "Use '-o cursor=QVFE' to continue downloading from the current position"))
+
+
+def reddit():
+    return load("reddit-saved")["extractor"]
+
+
+REDDIT = {"id": "1h2k3jx", "title": "Sunset over the lake ", "extension": "jpg"}
+
+
+class RedditFilenameAndArchive(unittest.TestCase):
+    """Reddit-hosted media is named from the submission; media from a linked
+    site (imgur, redgifs, ...) is named from the parent submission, and both
+    write the same archive keys as the library's 'reddit{id}_{part}'."""
+
+    def fmt(self, key, kw, section="reddit"):
+        return formatter.parse(reddit()[section][key]).format_map(kw)
+
+    def test_configs_identical(self):
+        self.assertEqual(load("reddit-saved"), load("reddit-post"))
+
+    def test_single_image(self):
+        # A single image or video keeps num = 0.
+        kw = dict(REDDIT, num=0)
+        self.assertEqual(self.fmt("filename", kw), "Sunset over the lake [1h2k3jx].jpg")
+        self.assertEqual("reddit" + self.fmt("archive-format", kw), "reddit1h2k3jx_1")
+
+    def test_gallery_items(self):
+        self.assertEqual(self.fmt("filename", dict(REDDIT, num=1)), "Sunset over the lake [1h2k3jx].jpg")
+        kw = dict(REDDIT, num=3, extension="png")
+        self.assertEqual(self.fmt("filename", kw), "Sunset over the lake [1h2k3jx] (3).png")
+        self.assertEqual("reddit" + self.fmt("archive-format", kw), "reddit1h2k3jx_3")
+
+    def test_long_title_cut(self):
+        name = self.fmt("filename", dict(REDDIT, title="x" * 400, num=0))
+        self.assertEqual(name, "x" * 150 + " [1h2k3jx].jpg")
+
+    def test_linked_media(self):
+        child = reddit()["reddit>*"]
+        self.assertEqual(child["archive-prefix"], "reddit")
+        kw = {"_parent": dict(REDDIT), "filename": "AbCdEf1", "extension": "mp4"}
+        self.assertEqual(self.fmt("filename", kw, "reddit>*"), "Sunset over the lake [1h2k3jx].mp4")
+        self.assertEqual(self.fmt("archive-format", kw, "reddit>*"), "1h2k3jx_1")
+        kw["num"] = 2
+        self.assertEqual(self.fmt("filename", kw, "reddit>*"), "Sunset over the lake [1h2k3jx] (2).mp4")
+
+    def test_direct_image_link(self):
+        image = reddit()["reddit"]["image"]
+        kw = {"filename": "abc123def456g", "extension": "jpeg"}
+        self.assertEqual(formatter.parse(image["filename"]).format_map(kw), "abc123def456g.jpeg")
+        self.assertEqual(formatter.parse(image["archive-format"]).format_map(kw), "abc123def456g")
+
+
+class RedditActions(unittest.TestCase):
+    """Being blocked or logged out stops the run (75); a broken link to
+    another site is only logged."""
+
+    def setUp(self):
+        spec = reddit()["actions"]
+        self.job = type("Job", (), {"status": 0})()
+        job = type("Job", (), {"_logger_extra": {"job": self.job}, "_logger_actions": actions.parse_logging(spec)})()
+        logger = logging.getLogger("ct-test-reddit")
+        logger.disabled = True
+        self.adapter = actions.LoggerAdapter(logger, job)
+
+    def outcome(self, level, msg):
+        self.job.status = 0
+        try:
+            self.adapter.log(level, msg)
+        except SystemExit as e:
+            self.assertNotEqual(self.job.status, 0, "status must be set before exiting")
+            return e.code
+        return None
+
+    def test_blocked_or_logged_out(self):
+        for msg in [
+            "\"You've been blocked by network security.\"",
+            "AuthenticationError: \"invalid_grant: None\"",
+            "AuthRequired: 'cookies' needed for 'saved posts'",
+            "HttpError: '401 Unauthorized' for 'https://www.reddit.com/user/x/saved/.json'",
+            "HttpError: '429 Too Many Requests' for 'https://www.reddit.com/user/x/saved/.json'",
+        ]:
+            with self.subTest(msg=msg):
+                self.assertEqual(self.outcome(logging.ERROR, msg), 75)
+
+    def test_other_sites_continue(self):
+        for msg in [
+            "HttpError: '429 Too Many Requests' for 'https://api.imgur.com/post/v1/media/x'",
+            "HttpError: '404 Not Found' for 'https://i.imgur.com/AbCdEf1.jpg'",
+            "NotFoundError: Requested gif could not be found",
+            "Failed to download Sunset [1h2k3jx].jpg",
+        ]:
+            with self.subTest(msg=msg):
+                self.assertIsNone(self.outcome(logging.ERROR, msg))
 
 
 if __name__ == "__main__":

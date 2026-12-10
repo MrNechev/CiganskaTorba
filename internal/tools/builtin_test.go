@@ -77,3 +77,75 @@ func TestBuiltinInstagram(t *testing.T) {
 		}
 	}
 }
+
+func TestBuiltinReddit(t *testing.T) {
+	reg := loadBuiltin(t)
+	for _, slug := range []string{"reddit-saved", "reddit-post"} {
+		tool, ok := reg.Get(slug)
+		if !ok {
+			t.Fatalf("%s missing", slug)
+		}
+		m := tool.Manifest
+		if m.LaneName() != "reddit" {
+			t.Errorf("%s: lane %q", slug, m.LaneName())
+		}
+		lib := m.LibraryRules()
+		if lib.Platform() != "reddit" {
+			t.Errorf("%s: platform %q", slug, lib.Platform())
+		}
+		// Names written by gallery-dl.json (see tools/test/test_gallery_dl_config.py).
+		for name, want := range map[string]struct {
+			id   string
+			part int
+		}{
+			"Sunset over the lake [1h2k3jx].jpg":           {"1h2k3jx", 1},
+			"Sunset over the lake [1h2k3jx] (3).png":       {"1h2k3jx", 3},
+			"[OC] My cat [it's 3] [abc12].mp4":             {"abc12", 1},
+			"Brackets [in] the [title] [1h2k3jx] (12).gif": {"1h2k3jx", 12},
+		} {
+			id, part, ok := lib.IdentifyFilename(name)
+			if !ok || id != want.id || part != want.part {
+				t.Errorf("%s: %q -> %q %d %v", slug, name, id, part, ok)
+			}
+		}
+		for _, name := range []string{"abc123def456g.jpeg", "Some video [dQw4w9WgXcQ].mp4", "Photo by x [DQx7abcDEF].jpg"} {
+			if id, _, ok := lib.IdentifyFilename(name); ok {
+				t.Errorf("%s: %q recognised as %q", slug, name, id)
+			}
+		}
+		if got := lib.ArchiveEntry(ArchiveGalleryDL, "1h2k3jx", 2); got != "reddit1h2k3jx_2" {
+			t.Errorf("%s: archive entry %q", slug, got)
+		}
+	}
+
+	post, _ := reg.Get("reddit-post")
+	lib := post.Manifest.LibraryRules()
+	for url, want := range map[string]string{
+		"https://www.reddit.com/r/pics/comments/1h2k3jx/sunset_over_the_lake/": "1h2k3jx",
+		"https://old.reddit.com/r/pics/comments/1h2k3jx/?utm_source=share":     "1h2k3jx",
+		"https://www.reddit.com/comments/1h2k3jx":                              "1h2k3jx",
+		"https://www.reddit.com/gallery/1h2k3jx":                               "1h2k3jx",
+		"https://redd.it/1h2k3jx":                                              "1h2k3jx",
+		"https://i.redd.it/abc123def456g.jpeg":                                 "",
+		"https://www.reddit.com/r/pics/s/AbCdEfGhIj":                           "",
+	} {
+		got, _ := lib.IdentifyURL(url)
+		if got != want {
+			t.Errorf("url id of %q = %q, want %q", url, got, want)
+		}
+	}
+	if _, err := post.Manifest.ValidateParams(map[string]any{"urls": "https://www.reddit.com/r/pics/s/AbCdEfGhIj"}); err != nil {
+		t.Errorf("share link rejected: %v", err)
+	}
+
+	saved, _ := reg.Get("reddit-saved")
+	for in, ok := range map[string]bool{"": true, "Some_User-1": true, " u/Some_User-1/ ": true, "/user/abc": true, "@abc": true, "a/../b": false, "ab": false} {
+		params := map[string]any{}
+		if in != "" {
+			params["username"] = in
+		}
+		if _, err := saved.Manifest.ValidateParams(params); (err == nil) != ok {
+			t.Errorf("username %q: err %v, want ok=%v", in, err, ok)
+		}
+	}
+}

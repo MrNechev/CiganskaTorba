@@ -1,0 +1,34 @@
+{
+    "extractor": {
+        "cookies-update": false,
+        "retries": 2,
+        "reddit": {
+            "directory": [],
+            "filename": "\fF {title.strip()[:150]} [{id}]{' (' + str(n) + ')' if (n := locals().get('num') or 1) > 1 else ''}.{extension}",
+            "archive-format": "\fF {id}_{locals().get('num') or 1}",
+            "comments": 0,
+            "selftext": false,
+            "videos": "dash",
+            "limit": 100,
+            "image": {
+                "filename": "{filename}.{extension}",
+                "archive-format": "{filename}"
+            }
+        },
+        "reddit>*": {
+            "directory": [],
+            "filename": "\fF {_parent['title'].strip()[:150]} [{_parent['id']}]{' (' + str(n) + ')' if (n := locals().get('num') or 1) > 1 else ''}.{extension}",
+            "archive-prefix": "reddit",
+            "archive-format": "\fF {_parent['id']}_{locals().get('num') or 1}"
+        },
+        "actions": [
+            [
+                "ERROR:(?i)blocked by network security|AuthenticationError|AuthRequired|'401 Unauthorized'|'429 Too Many Requests' for 'https://(?:www|old|oauth)\\.reddit\\.com/",
+                [
+                    "status |= 1",
+                    "exit 75"
+                ]
+            ]
+        ]
+    }
+}

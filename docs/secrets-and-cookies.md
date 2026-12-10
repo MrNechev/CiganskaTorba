@@ -17,7 +17,8 @@ on the **Secrets** page and handed to every tool that asks for them.
   ```
 
 - Secrets are shared by name. The three Instagram tools all use
-  `instagram_cookies`, so you set it once.
+  `instagram_cookies`, and the two Reddit tools use `reddit_cookies`, so you
+  set each once.
 - The Secrets page lists every secret a tool declares, even if it isn't set yet,
   plus any you created yourself.
 - While a job runs:
@@ -106,6 +107,8 @@ it again whenever the cookies change, for example from a weekly cron job.
      sessionid: expires 2027-06-30 (in 204 days)
    uploaded to secret 'instagram_cookies'
    ```
+
+   For Reddit, use `--domain reddit.com --secret reddit_cookies`.
 
 Options:
 

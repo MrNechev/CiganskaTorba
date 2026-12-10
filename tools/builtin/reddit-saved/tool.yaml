@@ -1,0 +1,64 @@
+schema: 1
+slug: reddit-saved
+title: Reddit saved
+description: Download the posts in your Reddit "Saved" list.
+help: |
+  Images, galleries, videos (with sound) and media the posts link to on imgur,
+  redgifs and similar sites. Text-only posts and saved comments have nothing to
+  download and are skipped. All files go flat into one folder:
+
+  "<post title> [<id>].jpg" and "<post title> [<id>] (2).jpg" for the 2nd,
+  3rd, ... item of a gallery. The id is the post ID from
+  https://www.reddit.com/comments/<id>/.
+
+  Reddit only lists the 1000 most recently saved posts. Run it again (or
+  schedule it) to pick up new saves: posts already downloaded are skipped.
+category: Reddit
+icon: reddit
+entrypoint: run.sh
+lane: reddit
+timeout: 12h
+secrets:
+  - name: reddit_cookies
+    type: file
+    required: true
+    help: Netscape cookies.txt for reddit.com, exported from a browser where you are logged in. See "Secrets and cookies" in the docs (contrib/push-cookies).
+params:
+  - name: username
+    type: string
+    label: Username
+    help: Your Reddit username. Leave empty to use the account the cookies belong to.
+    placeholder: found from the cookies
+    pattern: '^\s*(@|/?u/|/?user/)?[A-Za-z0-9_-]{3,20}/?\s*$'
+  - name: dry_run
+    type: bool
+    label: Dry run (list file names, download nothing)
+  - name: range
+    type: string
+    label: Only items
+    help: gallery-dl --range, e.g. "1-20" for the 20 most recently saved.
+    placeholder: 1-20
+    pattern: '^[0-9]+(-[0-9]*)?(,[0-9]+(-[0-9]*)?)*$'
+    advanced: true
+  - name: user_agent
+    type: string
+    label: User-Agent
+    help: Ideally the one of the browser the cookies came from.
+    default: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
+    advanced: true
+  - name: extra_args
+    type: args
+    label: Extra gallery-dl arguments
+    advanced: true
+output:
+  required: true
+library:
+  platform: reddit
+  filename_id: '\[(?P<id>[a-z0-9]{5,10})\](?: \((?P<part>\d+)\))?\.[A-Za-z0-9]+$'
+  url_id: '(?:reddit\.com/(?:(?:r|u|user)/[^/?#]+/)?(?:comments|gallery)|//redd\.it)/(?P<id>[a-z0-9]{5,10})(?:[/?#]|$)'
+  part_default: 1
+  archive:
+    gallery-dl: 'reddit{id}_{part}'
+dedup:
+  default_scope: folder
+  archives: [gallery-dl]

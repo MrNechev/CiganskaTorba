@@ -1,0 +1,52 @@
+schema: 1
+slug: reddit-post
+title: Reddit post
+description: Download single Reddit posts by link (images, galleries, videos).
+help: |
+  Paste one or more post links, including the "Share" links from the Reddit
+  app (reddit.com/r/<sub>/s/...). Images, galleries, videos (with sound) and
+  media the post links to on imgur, redgifs and similar sites are downloaded.
+  Files are named like the "Reddit saved" tool, "<post title> [<id>].jpg",
+  so posts you already have are recognised.
+category: Reddit
+icon: reddit
+entrypoint: run.sh
+lane: reddit
+secrets:
+  - name: reddit_cookies
+    type: file
+    required: true
+    help: Netscape cookies.txt for reddit.com, exported from a browser where you are logged in. See "Secrets and cookies" in the docs (contrib/push-cookies).
+params:
+  - name: urls
+    type: urls
+    label: Post URLs
+    help: One per line.
+    required: true
+    placeholder: https://www.reddit.com/r/.../comments/...
+    pattern: '(reddit\.com|redd\.it)/'
+  - name: dry_run
+    type: bool
+    label: Dry run (list file names, download nothing)
+  - name: user_agent
+    type: string
+    label: User-Agent
+    help: Ideally the one of the browser the cookies came from.
+    default: Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/142.0.0.0 Safari/537.36
+    advanced: true
+  - name: extra_args
+    type: args
+    label: Extra gallery-dl arguments
+    advanced: true
+output:
+  required: true
+library:
+  platform: reddit
+  filename_id: '\[(?P<id>[a-z0-9]{5,10})\](?: \((?P<part>\d+)\))?\.[A-Za-z0-9]+$'
+  url_id: '(?:reddit\.com/(?:(?:r|u|user)/[^/?#]+/)?(?:comments|gallery)|//redd\.it)/(?P<id>[a-z0-9]{5,10})(?:[/?#]|$)'
+  part_default: 1
+  archive:
+    gallery-dl: 'reddit{id}_{part}'
+dedup:
+  default_scope: folder
+  archives: [gallery-dl]
