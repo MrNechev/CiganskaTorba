@@ -53,6 +53,9 @@ guess: **S** is under a day, **M** is a few days, **L** is a milestone.
 4. **Browser extension (L).** A "Download this page" button, plus sending
    cookies to the app automatically whenever they change. This replaces the
    manual `push-cookies` step and avoids expired cookies.
+   A first piece exists: the
+   [Reddit post downloader](contrib/reddit-post-downloader/README.md) saves a
+   post's media to the computer's Downloads folder.
 5. **Library gallery (M).** Thumbnails, filters by source and account, opening
    a file, and a link to the job that downloaded it.
 6. **Metadata that other apps can read (M).** Write the caption, author, post
