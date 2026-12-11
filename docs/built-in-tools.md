@@ -82,6 +82,19 @@ none of them repeated.
 `?igsh=…` are removed from the URLs. Use **Instagram profile** or **gallery-dl**
 for photo posts and carousels.
 
+## Reddit
+
+There is no built-in Reddit tool. Reddit blocks downloads from servers:
+requests from programs get `403 "You've been blocked by network security"`,
+even with valid login cookies, and its API now needs an app that Reddit
+approves ("Max clients have been reached" when you try to create one). This
+was checked in December 2026.
+
+For single posts, use the
+[Reddit post downloader](../contrib/reddit-post-downloader/README.md) browser
+extension instead. It runs in your own browser and saves every image, GIF and
+video of the open post in one click, named `<post title> [<id>] (n).<ext>`.
+
 ## YouTube
 
 `youtube_cookies` is optional. You only need it for age-restricted, members-only

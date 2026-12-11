@@ -58,6 +58,7 @@ Images: `ghcr.io/mrnechev/ciganskatorba` with tags `X.Y.Z`, `X.Y`, `X`, `latest`
 | [Library & dedup](docs/library-and-dedup.md) | how "already downloaded" works, adopting folders |
 | [Schedules & notifications](docs/schedules-and-notifications.md) | cron schedules, tool defaults, pinned tools, webhook |
 | [Secrets & cookies](docs/secrets-and-cookies.md) | storing credentials, pushing browser cookies |
+| [Reddit post downloader](contrib/reddit-post-downloader/README.md) | browser extension: every image/GIF/video of a Reddit post in one click |
 | [API](docs/api.md) | REST + SSE endpoints |
 | [Security](docs/security.md) | threat model and hardening |
 | [Development](docs/development.md) | building and contributing |

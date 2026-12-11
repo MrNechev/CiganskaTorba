@@ -72,6 +72,11 @@ jobs:
         run: |
           pip install "$(grep -E '^gallery-dl==' toolbox/requirements.txt)"
           python -m unittest discover -s tools/test -p 'test_*.py' -v
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - name: JavaScript tests (contrib/reddit-post-downloader)
+        run: node --test tools/test/
 
   dockerfile:
     name: Dockerfile
