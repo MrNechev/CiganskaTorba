@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.0](https://github.com/MrNechev/CiganskaTorba/compare/v1.0.1...v1.1.0) (2026-12-11)
+
+
+### Features
+
+* Reddit post downloader browser extension ([#14](https://github.com/MrNechev/CiganskaTorba/issues/14)) ([158db86](https://github.com/MrNechev/CiganskaTorba/commit/158db86605e2f3e831280f8e66e405a4fd4dc2f2))
+
 ## [1.0.1](https://github.com/MrNechev/CiganskaTorba/compare/v1.0.0...v1.0.1) (2026-12-08)
 
 
