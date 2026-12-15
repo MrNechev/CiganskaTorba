@@ -24,7 +24,7 @@ RUN CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH \
     -o /out/ciganskatorba ./cmd/ciganskatorba
 
 # ---- 3. runtime with the toolbox -----------------------------------------------
-FROM denoland/deno:bin-2.9.8 AS deno
+FROM denoland/deno:bin-2.9.9 AS deno
 
 FROM python:3.14-slim-trixie
 ARG VERSION=dev
