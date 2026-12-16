@@ -2,5 +2,5 @@
 # (pip ecosystem) opens a PR for every upstream release.
 # The in-app "Update downloaders" button can override these at runtime
 # (see docs/configuration.md#toolbox-overlay).
-yt-dlp[default]==2026.12.6
+yt-dlp[default]==2026.12.12
 gallery-dl==1.32.22
